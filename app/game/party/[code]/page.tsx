@@ -1329,15 +1329,27 @@ export default function PartyGamePage() {
                             <PlayerAvatar name={result.name} src={avatarUrls[result.playerId]} size="md" />
                           </div>
                           <div className="min-w-0 flex-1 text-left">
-                            <p className="text-xs sm:text-sm font-black uppercase tracking-wide text-slate-700">
+                            <p className={`text-xs sm:text-sm font-black uppercase tracking-wide ${
+                              isWinner || isSecond || isThird
+                                ? "text-slate-700"
+                                : "text-slate-700 dark:text-slate-300"
+                            }`}>
                               {isWinner ? "Most Likely" : `Rank #${originalPlacement}`}
                             </p>
-                            <p className="mt-1 break-words text-lg sm:text-2xl font-black leading-tight text-slate-900">
+                            <p className={`mt-1 break-words text-lg sm:text-2xl font-black leading-tight ${
+                              isWinner || isSecond || isThird
+                                ? "text-slate-900"
+                                : "text-slate-900 dark:text-slate-100"
+                            }`}>
                               {result.name}
                             </p>
                           </div>
                         </div>
-                        <p className="mt-3 text-right text-sm sm:text-base font-black text-violet-900">
+                        <p className={`mt-3 text-right text-sm sm:text-base font-black ${
+                            isWinner || isSecond || isThird
+                              ? "text-violet-900"
+                              : "text-violet-900 dark:text-violet-300"
+                          }`}>
                           Avg. #{result.averagePlacement.toFixed(1)}
                         </p>
                       </div>
