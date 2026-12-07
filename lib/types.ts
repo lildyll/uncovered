@@ -70,6 +70,10 @@ export type Room = {
   paranoia_stage: 1 | 2;
   paranoia_assignments: Record<string, string>;
   paranoia_no_reveal_streak?: number;
+  paranoia_aftershock_enabled?: boolean;
+  paranoia_hidden?: { questionId: string; playerId: string; stage: number }[];
+  paranoia_aftershock_pick?: { questionId: string; playerId: string; stage: number } | null;
+  paranoia_aftershock_at?: string | null;
 
   fool_me_once_phase: FoolMeOncePhase;
   fool_me_once_round_order: string[];

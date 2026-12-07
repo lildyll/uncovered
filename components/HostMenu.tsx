@@ -57,6 +57,9 @@ export default function HostMenu({ roomId, game, isHost }: {
           paranoia_current_question_id: null,
           paranoia_current_player_id: null,
           paranoia_reveal: false,
+          paranoia_hidden: [],
+      paranoia_aftershock_at: null,
+      paranoia_aftershock_pick: null,
         })
         .eq("id", roomId)
         .eq("selected_game", game)

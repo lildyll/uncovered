@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { Eye, HelpCircle, Send, Shuffle, Sparkles } from "lucide-react";
 import { supabase } from "@/lib/supabase";
+import ParanoiaAftershock from "@/components/ParanoiaAftershock";
 import HostMenu from "@/components/HostMenu";
 import PlayerAvatar from "@/components/PlayerAvatar";
 import { useRoomAvatarUrls } from "@/lib/use-room-avatar-urls";
@@ -120,6 +121,8 @@ export default function ParanoiaPage() {
       }
       return;
     }
+
+    if (nextRoom.paranoia_aftershock_at) return;
 
     if (nextRoom.paranoia_phase === "setup") {
       setCurrentQuestion(null);
@@ -311,15 +314,19 @@ export default function ParanoiaPage() {
   }
 
   setIsFlippingRequest(true);
-  const result = Math.random() < 0.5;
+  const streak = room.paranoia_no_reveal_streak || 0;
+  const result = Math.random() < Math.min(1, 0.5 + streak * 0.1);
+  const hidden = room.paranoia_hidden || [];
+  const entry = { questionId: room.paranoia_current_question_id!, playerId: room.paranoia_current_player_id!, stage };
 
   try {
     const { data: updated, error: updateError } = await supabase
       .from("rooms")
-      .update({ paranoia_phase: "reveal", paranoia_reveal: result, game_phase: "results" })
+      .update({ paranoia_phase: "reveal", paranoia_reveal: result, game_phase: "results", paranoia_no_reveal_streak: result ? 0 : streak + 1, paranoia_hidden: !result && room.paranoia_aftershock_enabled && !hidden.some(h => h.questionId === entry.questionId) ? [...hidden, entry] : hidden })
       .eq("id", room.id)
       .eq("paranoia_phase", "turn")
       .eq("paranoia_current_player_id", playerId)
+      .eq("paranoia_current_question_id", entry.questionId)
       .select("id");
     if (updateError) throw updateError;
     if (!updated?.length) setError("This turn already changed. Reconnecting...");
@@ -341,7 +348,15 @@ export default function ParanoiaPage() {
     if (nextIndex >= order.length) {
       try {
         if (room.paranoia_stage === 2) {
-          await returnParanoiaToLobby(room.id);
+          const hidden = room.paranoia_hidden || [];
+          if (room.paranoia_aftershock_enabled && hidden.length) {
+            const pick = hidden[Math.floor(Math.random() * hidden.length)];
+            const { error } = await supabase.from("rooms").update({
+              paranoia_aftershock_pick: pick,
+              paranoia_aftershock_at: new Date().toISOString(),
+            }).eq("id", room.id).eq("game_started", true).eq("paranoia_phase", "reveal").eq("paranoia_current_question_id", room.paranoia_current_question_id).is("paranoia_aftershock_at", null);
+            if (error) throw error;
+          } else await returnParanoiaToLobby(room.id);
         } else {
           await startParanoiaSecondRound(room.id, players);
         }
@@ -508,6 +523,7 @@ export default function ParanoiaPage() {
               {submittedCount} / {players.length} submitted
             </p>
 
+            {room.paranoia_aftershock_enabled && <p className="mt-3 text-sm font-bold text-violet-600 dark:text-violet-300">Aftershock is enabled: one hidden question may return at the end.</p>}
             {hasSubmitted ? (
               <div className="mt-8 rounded-3xl bg-emerald-50 dark:bg-emerald-950/70 p-7">
                 <Sparkles className="mx-auto h-12 w-12 text-emerald-500" />
@@ -590,7 +606,10 @@ export default function ParanoiaPage() {
           </>
         )}
 
-        {room.paranoia_phase === "reveal" && currentQuestion && (
+        {room.paranoia_aftershock_at && room.paranoia_aftershock_pick && (
+          <ParanoiaAftershock room={room} players={players} avatarUrls={avatarUrls} isHost={isHost} />
+        )}
+        {!room.paranoia_aftershock_at && room.paranoia_phase === "reveal" && currentQuestion && (
           <>
             <p className="mt-5 text-sm font-black uppercase tracking-wide text-slate-400 dark:text-slate-400">
               Round {stage} · Turn {room.current_round} / {room.paranoia_turn_order.length}
@@ -634,7 +653,7 @@ export default function ParanoiaPage() {
                 className="mt-8 w-full rounded-3xl bg-gradient-to-r from-emerald-400 to-green-400 px-6 py-5 text-2xl font-black text-white shadow-lg transition hover:scale-[1.02]"
               >
                 <span className="flex items-center justify-center gap-3">
-                  {room.paranoia_current_index + 1 >= room.paranoia_turn_order.length ? (stage === 1 ? "Start Round 2" : "Back to Lobby") : "Next Player"}
+                  {room.paranoia_current_index + 1 >= room.paranoia_turn_order.length ? (stage === 1 ? "Start Round 2" : (room.paranoia_aftershock_enabled && room.paranoia_hidden?.length ? "Aftershock" : "Back to Lobby")) : "Next Player"}
                   <Shuffle className="h-6 w-6" />
                 </span>
               </button>

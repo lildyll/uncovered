@@ -88,6 +88,7 @@ export default function HostPage() {
   const [loadAttempt, setLoadAttempt] = useState(0);
   const [players, setPlayers] = useState<Player[]>([]);
   const avatarUrls = useRoomAvatarUrls(roomId, players);
+  const [aftershock, setAftershock] = useState(true);
   const [totalRounds, setTotalRounds] = useState(20);
   const [frequency, setFrequency] = useState<UncoveredFrequency>("normal");
   const [anonymousOnly, setAnonymousOnly] = useState(false);
@@ -287,7 +288,7 @@ export default function HostPage() {
       }
 
       if (selectedGame === "paranoia") {
-        await createParanoiaGame(roomId, players);
+        await createParanoiaGame(roomId, players, aftershock);
       }
     } catch (caughtError) {
       setError(
@@ -455,6 +456,12 @@ export default function HostPage() {
               })}
             </div>
 
+            {selectedGame === "paranoia" && (
+              <label className="mt-5 flex items-center gap-3 rounded-3xl bg-white p-5 font-bold text-slate-800 dark:bg-slate-800 dark:text-white">
+                <input type="checkbox" checked={aftershock} onChange={e => setAftershock(e.target.checked)} disabled={isStarting} className="h-5 w-5 accent-violet-500" />
+                <span>Aftershock <span className="block text-sm font-normal">One hidden question returns at the end.</span></span>
+              </label>
+            )}
             {(selectedGame === "spicy" || selectedGame === "party") && (
               <div className="mt-5 rounded-3xl bg-white p-5 shadow-md dark:bg-slate-800">
                 <h3 className="mb-4 text-lg font-black text-slate-800 dark:text-slate-100">Game Settings</h3>
