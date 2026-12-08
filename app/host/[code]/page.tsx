@@ -459,7 +459,7 @@ export default function HostPage() {
             {selectedGame === "paranoia" && (
               <label className="mt-5 flex items-center gap-3 rounded-3xl bg-white p-5 font-bold text-slate-800 dark:bg-slate-800 dark:text-white">
                 <input type="checkbox" checked={aftershock} onChange={e => setAftershock(e.target.checked)} disabled={isStarting} className="h-5 w-5 accent-violet-500" />
-                <span>Aftershock <span className="block text-sm font-normal">One hidden question returns at the end.</span></span>
+                <span>Final Haunt <span className="block text-sm font-normal">One hidden question returns at the end.</span></span>
               </label>
             )}
             {(selectedGame === "spicy" || selectedGame === "party") && (
