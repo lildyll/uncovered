@@ -13,6 +13,8 @@ import {
   Ghost,
   X,
 } from "lucide-react";
+import { useRoomSync } from "@/lib/use-room-sync";
+import ConnectionStatus from "@/components/ConnectionStatus";
 import { supabase } from "@/lib/supabase";
 import { changeRoomMembership } from "@/lib/room-membership";
 import {
@@ -30,6 +32,7 @@ import { createParanoiaGame } from "@/lib/paranoia";
 import type { Player } from "@/lib/types";
 import { makeUncoveredRounds, type UncoveredFrequency } from "@/lib/game-settings";
 import UncoveredLogo from "@/components/UncoveredLogo";
+import LobbyTrophies from "@/components/LobbyTrophies";
 import PlayerAvatar from "@/components/PlayerAvatar";
 import { useRoomAvatarUrls } from "@/lib/use-room-avatar-urls";
 
@@ -85,7 +88,6 @@ export default function HostPage() {
   const playerId = searchParams.get("playerId");
 
   const [roomId, setRoomId] = useState("");
-  const [loadAttempt, setLoadAttempt] = useState(0);
   const [players, setPlayers] = useState<Player[]>([]);
   const avatarUrls = useRoomAvatarUrls(roomId, players);
   const [aftershock, setAftershock] = useState(true);
@@ -132,37 +134,21 @@ export default function HostPage() {
     router.push("/");
   }
 
-  useEffect(() => {
-    async function loadRoom() {
-      const { data: room, error: roomError } = await supabase
-        .from("rooms")
-        .select("id")
-        .eq("code", code.toUpperCase())
-        .single();
-
-      if (roomError || !room) {
-        setError("Could not load the room. Check your connection and tap Retry.");
-        return;
-      }
-
-      setRoomId(room.id);
-
-      const { data: playerData, error: playersError } = await supabase
-        .from("players")
-        .select("id, room_id, name, score, created_at, photo_path")
-        .eq("room_id", room.id)
-        .order("created_at", { ascending: true });
-
-      if (playersError) {
-        setError(playersError.message);
-        return;
-      }
-
-      setPlayers(playerData || []);
+  const sync = useRoomSync(code, async (snapshot) => {
+    const { data, error: playersError } = await supabase.from("players")
+      .select("id, room_id, name, score, created_at, photo_path, trophy_count")
+      .eq("room_id", snapshot.id).order("created_at", { ascending: true });
+    if (playersError) throw new Error(playersError.message);
+    const currentPlayers = data || [];
+    
+    setRoomId(snapshot.id);
+    setPlayers(currentPlayers);
+    setError("");
+    const game = snapshot.selected_game as AvailableGame | null;
+    if (snapshot.game_started && game && ["spicy", "party", "truth_or_dare", "fool_me_once", "paranoia"].includes(game)) {
+      router.replace(`/game/${getGamePath(game)}/${code}?name=${encodeURIComponent(hostName)}&playerId=${playerId || ""}&host=true`);
     }
-
-    loadRoom();
-  }, [code, loadAttempt]);
+  });
 
   useEffect(() => {
     if (!roomId) return;
@@ -170,7 +156,7 @@ export default function HostPage() {
     async function refreshPlayers() {
       const { data, error: playerError } = await supabase
         .from("players")
-        .select("id, room_id, name, score, created_at, photo_path")
+        .select("id, room_id, name, score, created_at, photo_path, trophy_count")
         .eq("room_id", roomId)
         .order("created_at", { ascending: true });
 
@@ -186,12 +172,14 @@ export default function HostPage() {
       .channel(`host-room-${roomId}`)
       .on(
         "postgres_changes",
-        { event: "*", schema: "public", table: "players" },
+        { event: "*", schema: "public", table: "players", filter: `room_id=eq.${roomId}` },
         refreshPlayers
       )
-      .subscribe();
+      .subscribe(state => { if (state === "SUBSCRIBED") void refreshPlayers(); });
 
+    const rosterTimer = window.setInterval(() => { if (document.visibilityState === "visible") void refreshPlayers(); }, 15000);
     return () => {
+      window.clearInterval(rosterTimer);
       supabase.removeChannel(channel);
     };
   }, [roomId]);
@@ -300,46 +288,7 @@ export default function HostPage() {
     }
   }
 
-  useEffect(() => {
-    if (!roomId) return;
 
-    const channel = supabase
-      .channel(`room-state-${roomId}`)
-      .on(
-        "postgres_changes",
-        {
-          event: "UPDATE",
-          schema: "public",
-          table: "rooms",
-          filter: `id=eq.${roomId}`,
-        },
-        (payload) => {
-          const game = payload.new.selected_game as AvailableGame | null;
-
-          if (!payload.new.game_started) return;
-          if (
-            game !== "spicy" &&
-            game !== "party" &&
-            game !== "truth_or_dare" &&
-            game !== "fool_me_once" &&
-            game !== "paranoia"
-          ) {
-            return;
-          }
-
-          router.push(
-            `/game/${getGamePath(game)}/${code}?name=${encodeURIComponent(
-              hostName
-            )}&playerId=${playerId || ""}&host=true`
-          );
-        }
-      )
-      .subscribe();
-
-    return () => {
-      supabase.removeChannel(channel);
-    };
-  }, [roomId, code, hostName, playerId, router]);
 
 
   return (
@@ -350,10 +299,8 @@ export default function HostPage() {
       <div className="relative z-10 mx-auto flex w-full max-w-5xl flex-col gap-6">
         <header className="text-center">
           <UncoveredLogo />
-          {error && !roomId && (
-            <button type="button" onClick={() => { setError(""); setLoadAttempt(n => n + 1); }}
-              className="mt-3 rounded-xl bg-white px-5 py-3 font-bold text-blue-600 shadow">Retry loading room</button>
-          )}
+          <ConnectionStatus {...sync} error={error} />
+
           <p className="mt-4 text-lg font-semibold text-sky-700 dark:text-sky-300">Host Lobby</p>
         </header>
 
@@ -384,11 +331,14 @@ export default function HostPage() {
                 {players.map((player) => (
                   <div
                     key={player.id}
-                    className="flex items-center justify-between rounded-2xl bg-sky-50 dark:bg-slate-800/80 px-4 py-3"
+                    className="flex items-center justify-between gap-2 rounded-2xl bg-sky-50 dark:bg-slate-800/80 px-4 py-3"
                   >
-                    <div className="flex items-center gap-3">
+                    <div className="flex min-w-0 flex-1 items-center gap-3">
                       <PlayerAvatar name={player.name} src={avatarUrls[player.id]} size="sm" />
-                      <p className="font-bold text-slate-700 dark:text-slate-200">{player.name}</p>
+                      <div className="min-w-0 flex-1">
+                        <p className="break-words font-bold text-slate-700 dark:text-slate-200">{player.name}</p>
+                        <LobbyTrophies count={player.trophy_count ?? 0} />
+                      </div>
                     </div>
 
                     {player.id === playerId ? (
@@ -482,7 +432,7 @@ export default function HostPage() {
             <button
               type="button"
               onClick={startGame}
-              disabled={!canStart || isStarting}
+              disabled={!canStart || isStarting || sync.status !== "connected"}
               className={`mt-6 w-full rounded-3xl py-5 text-2xl font-bold shadow-lg transition ${
                 canStart && !isStarting
                   ? "bg-gradient-to-r from-emerald-400 to-green-400 text-white hover:scale-[1.02]"

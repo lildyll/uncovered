@@ -3,6 +3,8 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { Eye, HelpCircle, Send, Shuffle, Sparkles } from "lucide-react";
+import { useRoomSync } from "@/lib/use-room-sync";
+import ConnectionStatus from "@/components/ConnectionStatus";
 import { supabase } from "@/lib/supabase";
 import ParanoiaAftershock from "@/components/ParanoiaAftershock";
 import HostMenu from "@/components/HostMenu";
@@ -146,44 +148,14 @@ export default function ParanoiaPage() {
     }
   }, [code, isHost, loadCurrentQuestion, loadSetupStatus, playerId, playerName, router]);
 
-  useEffect(() => {
-    async function loadGame() {
-      const { data: roomData, error: roomError } = await supabase
-        .from("rooms")
-        .select("*")
-        .eq("code", code.toUpperCase())
-        .single<Room>();
-
-      if (roomError || !roomData) {
-        setError(roomError?.message || "Could not load Paranoia.");
-        return;
-      }
-
-      await loadPlayers(roomData.id);
-      await applyRoomState(roomData);
-    }
-
-    loadGame();
-  }, [applyRoomState, code, loadPlayers]);
-
+  const sync = useRoomSync(code, async (snapshot) => {
+    if (!room || room.id !== snapshot.id) await loadPlayers(snapshot.id);
+    await applyRoomState(snapshot);
+  });
 
   useEffect(() => {
     if (!room?.id) return;
-
-    const channel = supabase
-      .channel(`paranoia-room-${room.id}`)
-      .on(
-        "postgres_changes",
-        {
-          event: "UPDATE",
-          schema: "public",
-          table: "rooms",
-          filter: `id=eq.${room.id}`,
-        },
-        async (payload) => {
-          await applyRoomState(payload.new as Room);
-        }
-      )
+    const channel = supabase.channel(`players-sync-${room.id}`)
       .on(
         "postgres_changes",
         {
@@ -196,12 +168,12 @@ export default function ParanoiaPage() {
           await loadPlayers(room.id);
         }
       )
-      .subscribe();
+      .subscribe(state => { if (state === "SUBSCRIBED") void loadPlayers(room.id); });
 
     return () => {
       supabase.removeChannel(channel);
     };
-  }, [applyRoomState, loadPlayers, room?.id]);
+  }, [ loadPlayers, room?.id]);
 
   const advanceSetup = useCallback(async () => {
     if (!room || !isHost || room.paranoia_phase !== "setup") return;
@@ -490,7 +462,8 @@ export default function ParanoiaPage() {
   if (!room) {
     return (
       <main className="flex min-h-screen items-center justify-center bg-gradient-to-br from-sky-300 dark:from-slate-950 via-sky-200 dark:via-slate-900 to-cyan-100 dark:to-indigo-950 p-6">
-        <p className="text-2xl font-black text-white">{error || "Loading..."}</p>
+        <ConnectionStatus {...sync} error={error} />
+        <p className="text-2xl font-black text-white">Connecting...</p>
       </main>
     );
   }
@@ -502,6 +475,7 @@ export default function ParanoiaPage() {
 
       {room && <HostMenu roomId={room.id} game="paranoia" isHost={isHost} />}
       <section className="relative z-10 w-full max-w-2xl rounded-[36px] border border-white/50 dark:border-slate-600/60 bg-white/70 dark:bg-slate-900/85 p-7 text-center shadow-2xl backdrop-blur-md md:p-10">
+        <ConnectionStatus {...sync} error={error} />
         <style dangerouslySetInnerHTML={{ __html: coinStyles }} />
         <div className="flex items-center justify-center gap-2">
           <Sparkles className="h-7 w-7 text-violet-500" />
@@ -523,7 +497,7 @@ export default function ParanoiaPage() {
               {submittedCount} / {players.length} submitted
             </p>
 
-            {room.paranoia_aftershock_enabled && <p className="mt-3 text-sm font-bold text-violet-600 dark:text-violet-300">Aftershock is enabled: one hidden question may return at the end.</p>}
+            {room.paranoia_aftershock_enabled && <p className="mt-3 text-sm font-bold text-violet-600 dark:text-violet-300">Final Haunt enabled: one hidden question may return at the end.</p>}
             {hasSubmitted ? (
               <div className="mt-8 rounded-3xl bg-emerald-50 dark:bg-emerald-950/70 p-7">
                 <Sparkles className="mx-auto h-12 w-12 text-emerald-500" />
@@ -556,7 +530,7 @@ export default function ParanoiaPage() {
           </>
         )}
 
-        {room.paranoia_phase === "turn" && currentQuestion && (
+        {room.paranoia_phase === "turn" && currentQuestion?.id === room.paranoia_current_question_id && currentQuestion && (
           <>
             <p className="mt-5 text-sm font-black uppercase tracking-wide text-slate-400 dark:text-slate-400">
               Round {stage} · Turn {room.current_round} / {room.paranoia_turn_order.length}
@@ -609,7 +583,7 @@ export default function ParanoiaPage() {
         {room.paranoia_aftershock_at && room.paranoia_aftershock_pick && (
           <ParanoiaAftershock room={room} players={players} avatarUrls={avatarUrls} isHost={isHost} />
         )}
-        {!room.paranoia_aftershock_at && room.paranoia_phase === "reveal" && currentQuestion && (
+        {!room.paranoia_aftershock_at && room.paranoia_phase === "reveal" && currentQuestion?.id === room.paranoia_current_question_id && currentQuestion && (
           <>
             <p className="mt-5 text-sm font-black uppercase tracking-wide text-slate-400 dark:text-slate-400">
               Round {stage} · Turn {room.current_round} / {room.paranoia_turn_order.length}

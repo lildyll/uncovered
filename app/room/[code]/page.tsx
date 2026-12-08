@@ -3,10 +3,13 @@
 import { useEffect, useRef, useState } from "react";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { Gamepad2, Users } from "lucide-react";
+import { useRoomSync } from "@/lib/use-room-sync";
+import ConnectionStatus from "@/components/ConnectionStatus";
 import { supabase } from "@/lib/supabase";
 import { changeRoomMembership } from "@/lib/room-membership";
 import type { Player } from "@/lib/types";
 import UncoveredLogo from "@/components/UncoveredLogo";
+import LobbyTrophies from "@/components/LobbyTrophies";
 import PlayerAvatar from "@/components/PlayerAvatar";
 import { useRoomAvatarUrls } from "@/lib/use-room-avatar-urls";
 
@@ -29,7 +32,6 @@ export default function RoomPage() {
   const playerId = searchParams.get("playerId");
 
   const [roomId, setRoomId] = useState("");
-  const [loadAttempt, setLoadAttempt] = useState(0);
   const [players, setPlayers] = useState<Player[]>([]);
   const avatarUrls = useRoomAvatarUrls(roomId, players);
   const [error, setError] = useState("");
@@ -63,52 +65,21 @@ export default function RoomPage() {
     router.push("/");
   }
 
-  useEffect(() => {
-    async function loadRoom() {
-      const { data: room, error: roomError } = await supabase
-        .from("rooms")
-        .select("id, selected_game, game_started")
-        .eq("code", code.toUpperCase())
-        .single();
-
-      if (roomError || !room) {
-        setError("Could not load the room. Check your connection and tap Retry.");
-        return;
-      }
-
-      setRoomId(room.id);
-
-      // Check membership before routing into an active game.
-      // A kicked player must not be able to rejoin using a stale lobby URL.
-      const { data: playerData, error: playersError } = await supabase
-        .from("players")
-        .select("id, room_id, name, score, created_at, photo_path")
-        .eq("room_id", room.id)
-        .order("created_at", { ascending: true });
-
-      if (playersError) {
-        setError(playersError.message);
-        return;
-      }
-
-      const currentPlayers = playerData || [];
-      if (redirectIfRemoved(currentPlayers)) return;
-      setPlayers(currentPlayers);
-
-      const game = room.selected_game as AvailableGame | null;
-      if (room.game_started && game && (
-        game === "spicy" || game === "party" ||
-        game === "truth_or_dare" || game === "fool_me_once" ||
-        game === "paranoia"
-      )) {
-        router.push(
-          `/game/${getGamePath(game)}/${code}?name=${encodeURIComponent(playerName)}&playerId=${playerId || ""}`
-        );
-      }
+  const sync = useRoomSync(code, async (snapshot) => {
+    const { data, error: playersError } = await supabase.from("players")
+      .select("id, room_id, name, score, created_at, photo_path, trophy_count")
+      .eq("room_id", snapshot.id).order("created_at", { ascending: true });
+    if (playersError) throw new Error(playersError.message);
+    const currentPlayers = data || [];
+    if (redirectIfRemoved(currentPlayers)) return;
+    setRoomId(snapshot.id);
+    setPlayers(currentPlayers);
+    setError("");
+    const game = snapshot.selected_game as AvailableGame | null;
+    if (snapshot.game_started && game && ["spicy", "party", "truth_or_dare", "fool_me_once", "paranoia"].includes(game)) {
+      router.replace(`/game/${getGamePath(game)}/${code}?name=${encodeURIComponent(playerName)}&playerId=${playerId || ""}`);
     }
-
-    loadRoom();
-  }, [code, playerId, playerName, router, loadAttempt]);
+  });
 
   useEffect(() => {
     if (!roomId) return;
@@ -116,7 +87,7 @@ export default function RoomPage() {
     async function refreshPlayers() {
       const { data, error: refreshError } = await supabase
         .from("players")
-        .select("id, room_id, name, score, created_at, photo_path")
+        .select("id, room_id, name, score, created_at, photo_path, trophy_count")
         .eq("room_id", roomId)
         .order("created_at", { ascending: true });
 
@@ -136,7 +107,7 @@ export default function RoomPage() {
         { event: "*", schema: "public", table: "players", filter: `room_id=eq.${roomId}` },
         refreshPlayers
       )
-      .subscribe();
+      .subscribe(state => { if (state === "SUBSCRIBED") void refreshPlayers(); });
 
     // Also check when the tab becomes active again, in case a phone
     // missed a realtime event while the browser was suspended.
@@ -145,74 +116,16 @@ export default function RoomPage() {
     document.addEventListener("visibilitychange", onFocus);
     void refreshPlayers();
 
+    const rosterTimer = window.setInterval(() => { if (document.visibilityState === "visible") void refreshPlayers(); }, 15000);
     return () => {
+      window.clearInterval(rosterTimer);
       supabase.removeChannel(channel);
       window.removeEventListener("focus", onFocus);
       document.removeEventListener("visibilitychange", onFocus);
     };
   }, [roomId, playerId, router]);
 
-  useEffect(() => {
-    if (!roomId) return;
 
-    const channel = supabase
-      .channel(`player-room-state-${roomId}`)
-      .on(
-        "postgres_changes",
-        { event: "*", schema: "public", table: "rooms" },
-        async (payload) => {
-          if (payload.eventType === "DELETE" && payload.old.id === roomId) {
-            router.push("/");
-            return;
-          }
-
-          if (
-            payload.eventType !== "UPDATE" ||
-            payload.new.id !== roomId ||
-            !payload.new.game_started
-          ) {
-            return;
-          }
-
-          if (leavingRef.current) return;
-          const { data: membership, error: membershipError } = await supabase
-            .from("players")
-            .select("id")
-            .eq("id", playerId || "")
-            .eq("room_id", roomId)
-            .maybeSingle();
-          if (membershipError || !membership) {
-            if (!membershipError && !leavingRef.current) {
-              leavingRef.current = true;
-              router.replace("/");
-            }
-            return;
-          }
-          const game = payload.new.selected_game as AvailableGame | null;
-
-          if (
-            game !== "spicy" &&
-            game !== "party" &&
-            game !== "truth_or_dare" &&
-            game !== "fool_me_once" &&
-            game !== "paranoia"
-          ) {
-            return;
-          }
-
-          router.push(
-            `/game/${getGamePath(game)}/${code}?name=${encodeURIComponent(
-              playerName
-            )}&playerId=${playerId || ""}`
-          );
-        }
-      )
-      .subscribe();
-
-    return () => {
-      supabase.removeChannel(channel);
-    };
-  }, [roomId, code, playerId, playerName, router]);
 
 
   return (
@@ -223,10 +136,8 @@ export default function RoomPage() {
       <div className="relative z-10 mx-auto flex w-full max-w-2xl flex-col gap-6">
         <header className="text-center">
           <UncoveredLogo />
-          {error && !roomId && (
-            <button type="button" onClick={() => { setError(""); setLoadAttempt(n => n + 1); }}
-              className="mt-3 rounded-xl bg-white px-5 py-3 font-bold text-blue-600 shadow">Retry loading room</button>
-          )}
+          <ConnectionStatus {...sync} error={error} />
+
           <p className="mt-4 text-lg font-semibold text-sky-700 dark:text-sky-300">Waiting Room</p>
         </header>
 
@@ -256,15 +167,18 @@ export default function RoomPage() {
               {players.map((player) => (
                 <div
                   key={player.id}
-                  className={`flex items-center justify-between rounded-2xl px-4 py-3 ${
+                  className={`flex items-center justify-between gap-2 rounded-2xl px-4 py-3 ${
                     player.id === playerId
                       ? "bg-blue-50 dark:bg-blue-950/70 ring-2 ring-blue-200 dark:ring-blue-700"
                       : "bg-sky-50 dark:bg-slate-800/80"
                   }`}
                 >
-                  <div className="flex items-center gap-3">
+                  <div className="flex min-w-0 flex-1 items-center gap-3">
                     <PlayerAvatar name={player.name} src={avatarUrls[player.id]} size="sm" />
-                    <p className="font-bold text-slate-700 dark:text-slate-200">{player.name}</p>
+                    <div className="min-w-0 flex-1">
+                        <p className="break-words font-bold text-slate-700 dark:text-slate-200">{player.name}</p>
+                        <LobbyTrophies count={player.trophy_count ?? 0} />
+                      </div>
                   </div>
 
                   {player.id === playerId && (
