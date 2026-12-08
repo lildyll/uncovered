@@ -653,7 +653,7 @@ export default function ParanoiaPage() {
                 className="mt-8 w-full rounded-3xl bg-gradient-to-r from-emerald-400 to-green-400 px-6 py-5 text-2xl font-black text-white shadow-lg transition hover:scale-[1.02]"
               >
                 <span className="flex items-center justify-center gap-3">
-                  {room.paranoia_current_index + 1 >= room.paranoia_turn_order.length ? (stage === 1 ? "Start Round 2" : (room.paranoia_aftershock_enabled && room.paranoia_hidden?.length ? "Aftershock" : "Back to Lobby")) : "Next Player"}
+                  {room.paranoia_current_index + 1 >= room.paranoia_turn_order.length ? (stage === 1 ? "Start Round 2" : (room.paranoia_aftershock_enabled && room.paranoia_hidden?.length ? "Final Haunt" : "Back to Lobby")) : "Next Player"}
                   <Shuffle className="h-6 w-6" />
                 </span>
               </button>

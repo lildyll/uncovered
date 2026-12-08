@@ -40,7 +40,7 @@ export default function ParanoiaAftershock({room, players, avatarUrls, isHost}: 
  .after-flip { animation: afterflip 350ms ease-out both; }
  @media(prefers-reduced-motion:reduce){.after-ghost-travel,.after-ghost-float,.after-flip{animation:none}}
  `}</style>
- <Ghost className="mx-auto h-10 w-10 text-violet-600 dark:text-violet-300"/><h1 className="mt-2 text-4xl font-black">AFTERSHOCK</h1><p className="mt-2 text-violet-700 dark:text-violet-200">You thought your secrets were safe...</p>
+ <Ghost className="mx-auto h-10 w-10 text-violet-600 dark:text-violet-300"/><h1 className="mt-2 text-4xl font-black">FINAL HAUNT</h1><p className="mt-2 text-violet-700 dark:text-violet-200">You thought your secrets were safe...</p>
  {!ready ?<>
  <div className="relative mx-auto my-5 flex h-52 w-full items-center justify-center overflow-hidden" aria-hidden="true">
    <div className="after-ghost-travel w-44 shrink-0">
