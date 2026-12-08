@@ -7,6 +7,8 @@ import {
   useSearchParams,
 } from "next/navigation";
 import { ArrowRight, Flame, Home } from "lucide-react";
+import { useRoomSync } from "@/lib/use-room-sync";
+import ConnectionStatus from "@/components/ConnectionStatus";
 import { supabase } from "@/lib/supabase";
 import HostMenu from "@/components/HostMenu";
 import TrophyStack from "@/components/TrophyStack";
@@ -257,62 +259,32 @@ export default function SpicyGamePage() {
     ]
   );
 
-  useEffect(() => {
-    async function loadGame() {
-      const { data: roomData, error: roomError } =
-        await supabase
-          .from("rooms")
-          .select("*")
-          .eq("code", code.toUpperCase())
-          .single<Room>();
-
-      if (roomError || !roomData) {
-        setError("Could not load the room.");
-        return;
-      }
-
-      await loadPlayers(roomData.id);
-      await applyRoomState(roomData);
-    }
-
-    loadGame();
-  }, [code, applyRoomState, loadPlayers]);
-
+  const sync = useRoomSync(code, async (snapshot) => {
+    if (!room || room.id !== snapshot.id) await loadPlayers(snapshot.id);
+    await applyRoomState(snapshot);
+  });
 
   useEffect(() => {
     if (!room?.id) return;
-
-    const channel = supabase
-      .channel(`spicy-room-${room.id}`)
-      .on(
-        "postgres_changes",
-        {
-          event: "UPDATE",
-          schema: "public",
-          table: "rooms",
-          filter: `id=eq.${room.id}`,
-        },
-        async (payload) => {
-          await applyRoomState(payload.new as Room);
-        }
-      )
+    const channel = supabase.channel(`players-sync-${room.id}`)
       .on(
         "postgres_changes",
         {
           event: "*",
           schema: "public",
           table: "players",
+          filter: `room_id=eq.${room.id}`,
         },
         async () => {
           await loadPlayers(room.id);
         }
       )
-      .subscribe();
+      .subscribe(state => { if (state === "SUBSCRIBED") void loadPlayers(room.id); });
 
     return () => {
       supabase.removeChannel(channel);
     };
-  }, [room?.id, applyRoomState, loadPlayers]);
+  }, [room?.id,  loadPlayers]);
 
   async function checkIfEveryoneAnswered() {
     if (!room || players.length === 0) return;
@@ -360,6 +332,7 @@ export default function SpicyGamePage() {
           event: "*",
           schema: "public",
           table: "spicy_answers",
+          filter: `room_id=eq.${room.id}`,
         },
         () => {
           checkIfEveryoneAnswered();
@@ -506,8 +479,9 @@ export default function SpicyGamePage() {
   if (!room) {
     return (
       <main className="flex min-h-screen items-center justify-center bg-gradient-to-br from-sky-300 dark:from-slate-950 via-sky-200 dark:via-slate-900 to-cyan-100 dark:to-indigo-950 p-6">
+        <ConnectionStatus {...sync} error={error} />
         <p className="text-2xl font-black text-white">
-          {error || "Loading..."}
+          Connecting...
         </p>
       </main>
     );
@@ -520,6 +494,7 @@ export default function SpicyGamePage() {
 
       {room && <HostMenu roomId={room.id} game="spicy" isHost={isHost} />}
       <section className="relative z-10 w-full max-w-2xl rounded-[36px] border border-white/50 dark:border-slate-600/60 bg-white/70 dark:bg-slate-900/85 p-7 text-center shadow-2xl backdrop-blur-md md:p-10">
+        <ConnectionStatus {...sync} error={error} />
         <div className="flex items-center justify-center gap-2">
           <Flame className="h-7 w-7 text-red-400" />
           <p className="text-sm font-black uppercase tracking-widest text-sky-600 dark:text-sky-300">

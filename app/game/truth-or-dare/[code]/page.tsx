@@ -11,6 +11,8 @@ import {
   Send,
   Sparkles,
 } from "lucide-react";
+import { useRoomSync } from "@/lib/use-room-sync";
+import ConnectionStatus from "@/components/ConnectionStatus";
 import { supabase } from "@/lib/supabase";
 import HostMenu from "@/components/HostMenu";
 import PlayerAvatar from "@/components/PlayerAvatar";
@@ -289,57 +291,27 @@ export default function TruthOrDarePage() {
     ]
   );
 
-  useEffect(() => {
-    async function loadGame() {
-      const { data: roomData, error: roomError } = await supabase
-        .from("rooms")
-        .select("*")
-        .eq("code", code.toUpperCase())
-        .single<Room>();
-
-      if (roomError || !roomData) {
-        setError(roomError?.message || "Could not load the room.");
-        return;
-      }
-
-      await loadPlayers(roomData.id);
-      await applyRoomState(roomData);
-    }
-
-    loadGame();
-  }, [code, applyRoomState, loadPlayers]);
-
+  const sync = useRoomSync(code, async (snapshot) => {
+    if (!room || room.id !== snapshot.id) await loadPlayers(snapshot.id);
+    await applyRoomState(snapshot);
+  });
 
   useEffect(() => {
     if (!room?.id) return;
-
-    const channel = supabase
-      .channel(`truth-or-dare-room-${room.id}`)
+    const channel = supabase.channel(`players-sync-${room.id}`)
       .on(
         "postgres_changes",
-        {
-          event: "UPDATE",
-          schema: "public",
-          table: "rooms",
-          filter: `id=eq.${room.id}`,
-        },
-        async (payload) => {
-          await applyRoomState(payload.new as Room);
-        }
-      )
-      .on(
-        "postgres_changes",
-        { event: "*", schema: "public", table: "players" },
+        { event: "*", schema: "public", table: "players", filter: `room_id=eq.${room.id}` },
         async () => {
           await loadPlayers(room.id);
         }
       )
-      .subscribe();
+      .subscribe(state => { if (state === "SUBSCRIBED") void loadPlayers(room.id); });
 
     return () => {
       supabase.removeChannel(channel);
     };
-  }, [room?.id, applyRoomState, loadPlayers]);
+  }, [room?.id,  loadPlayers]);
 
   const advanceSetupIfReady = useCallback(async () => {
     if (!room || !isHost || room.truth_or_dare_stage === "play" || players.length === 0) return;
@@ -438,7 +410,8 @@ export default function TruthOrDarePage() {
         .from("rooms")
         .update({ game_phase: "results" })
         .eq("id", room.id)
-        .eq("game_phase", "question");
+        .eq("game_phase", "question")
+        .eq("truth_or_dare_current_item_id", currentItem.id);
 
       if (updateError) setError(updateError.message);
     }
@@ -451,7 +424,7 @@ export default function TruthOrDarePage() {
       .channel(`truth-or-dare-answers-${currentItem.id}`)
       .on(
         "postgres_changes",
-        { event: "*", schema: "public", table: "truth_or_dare_answers" },
+        { event: "*", schema: "public", table: "truth_or_dare_answers", filter: `room_id=eq.${room.id}` },
         checkEveryoneAnswered
       )
       .subscribe();
@@ -569,13 +542,10 @@ export default function TruthOrDarePage() {
   }
 
   async function nextItem() {
-    if (!room || !isHost || isAdvancing) return;
+    if (!room || !isHost || isAdvancing || currentItem?.id !== room.truth_or_dare_current_item_id) return;
 
     setIsAdvancing(true);
     setError("");
-    setCurrentItem(null);
-    setShowQuestionCard(false);
-    setRevealedAnswers([]);
 
     try {
       const order = room.truth_or_dare_item_order || [];
@@ -613,7 +583,8 @@ export default function TruthOrDarePage() {
   if (!room) {
     return (
       <main className="flex min-h-screen items-center justify-center bg-gradient-to-br from-sky-300 dark:from-slate-950 via-sky-200 dark:via-slate-900 to-cyan-100 dark:to-indigo-950 p-6">
-        <p className="text-2xl font-black text-white">{error || "Loading..."}</p>
+        <ConnectionStatus {...sync} error={error} />
+        <p className="text-2xl font-black text-white">Connecting...</p>
       </main>
     );
   }
@@ -628,6 +599,7 @@ export default function TruthOrDarePage() {
       {room && <HostMenu roomId={room.id} game="truth_or_dare" isHost={isHost} />}
       <style>{`@keyframes truthCardEnter {0%{opacity:0;transform:perspective(800px) rotateY(-65deg) scale(.94)}65%{opacity:1;transform:perspective(800px) rotateY(6deg) scale(1.01)}100%{transform:perspective(800px) rotateY(0) scale(1)}} .truth-card-enter{animation:truthCardEnter 550ms ease-out both}@media(prefers-reduced-motion:reduce){.truth-card-enter{animation:none}}`}</style>
       <section className="relative z-10 w-full max-w-2xl rounded-[36px] border border-white/50 dark:border-slate-600/60 bg-white/70 dark:bg-slate-900/85 p-7 text-center shadow-2xl backdrop-blur-md md:p-10">
+        <ConnectionStatus {...sync} error={error} />
         <div className="flex items-center justify-center gap-2">
           <Sparkles className="h-7 w-7 text-violet-500" />
           <p className="text-sm font-black uppercase tracking-widest text-sky-600 dark:text-sky-300">Truth or Dare</p>
@@ -732,7 +704,10 @@ export default function TruthOrDarePage() {
           </>
         )}
 
-        {!isSetup && currentItem && (
+        {!isSetup && currentItem?.id !== room.truth_or_dare_current_item_id && (
+          <ConnectionStatus status="reconnecting" message="Waiting for the current question." reconnect={() => window.location.reload()} />
+        )}
+        {!isSetup && currentItem?.id === room.truth_or_dare_current_item_id && currentItem && (
           <>
             <p className="mt-4 text-sm font-black uppercase tracking-wide text-slate-400 dark:text-slate-400">
               {room.current_round} / {room.truth_or_dare_item_order.length}

@@ -29,6 +29,7 @@ export type Player = {
   room_id: string;
   name: string;
   score: number;
+  trophy_count?: number;
   created_at?: string;
   photo_path?: string | null;
 };
