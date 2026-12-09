@@ -97,6 +97,16 @@ function HomeAvatarPicker({
 
 const ROOM_CODE_LENGTH = 4;
 
+function isLocalhost() {
+  const hostname = window.location.hostname.toLowerCase();
+  return hostname === "localhost" ||
+    hostname.endsWith(".localhost") ||
+    hostname === "127.0.0.1" ||
+    hostname === "::1" ||
+    hostname === "[::1]" ||
+    hostname === "0.0.0.0";
+}
+
 function makeRoomCode() {
   let code = "";
 
@@ -140,6 +150,8 @@ export default function Home() {
       .insert({
         code,
         host_user_id: user.id,
+        // The database history trigger skips rooms without a history session id.
+        ...(isLocalhost() ? { history_session_id: null } : {}),
       })
       .select("id")
       .single();

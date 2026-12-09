@@ -27,7 +27,6 @@ export default function TrophyStack({ trophies, players, avatarUrls, isHost, bus
    return () => { timers.forEach(window.clearTimeout); document.removeEventListener("visibilitychange", onFocus); };
  }, [trophyKey, reduced]);
  return <div className="mt-6">
-   <style>{`@keyframes trophyLand {from{opacity:0;transform:translateY(-55px) scale(.92)}65%{opacity:1;transform:translateY(5px) scale(1.025)}to{opacity:1;transform:translateY(0) scale(1)}} .trophy-land{animation:trophyLand .48s ease-out both}@media(prefers-reduced-motion:reduce){.trophy-land{animation:none}}`}</style>
    <div className="mb-5 flex items-center justify-center gap-2 text-2xl font-black text-slate-800 dark:text-slate-100"><Trophy className="text-amber-500"/>Trophies!</div>
    <p className="mb-6 font-semibold text-slate-500 dark:text-slate-300">The room has spoken.</p>
    <div className="flex flex-col gap-3" aria-live="polite">
