@@ -112,7 +112,7 @@ export default function HostMenu({ roomId, game, isHost }: {
               <p className="text-sm font-medium text-slate-600">Everyone returns to the same lobby. The room code and players stay.</p>
               <div className="flex gap-2">
                 <button type="button" disabled={busy} onClick={() => setConfirm(false)} className="flex-1 rounded-xl bg-slate-100 p-3 font-bold text-slate-700">Cancel</button>
-                <button type="button" disabled={busy} onClick={endGame} className="flex-1 rounded-xl bg-red-500 p-3 font-bold text-white disabled:opacity-50">{busy ? "Ending..." : "Yes, End Game"}</button>
+                <button type="button" disabled={busy} onClick={endGame} className={`flex-1 rounded-xl p-3 font-bold text-white disabled:cursor-not-allowed ${busy ? "bg-red-700 ring-4 ring-red-200 dark:ring-red-900" : "bg-red-500"}`}>{busy ? "Ending..." : "Yes, End Game"}</button>
               </div>
             </div>
           )}

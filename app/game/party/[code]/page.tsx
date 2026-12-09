@@ -168,6 +168,8 @@ export default function PartyGamePage() {
     useState(false);
   const [isAdvancing, setIsAdvancing] =
     useState(false);
+  const [isReturningHome, setIsReturningHome] =
+    useState(false);
   const [error, setError] =
     useState("");
 
@@ -831,19 +833,30 @@ export default function PartyGamePage() {
   }
 
   async function returnHome() {
-    if (isHost && room) {
-      await supabase
-        .from("rooms")
-        .delete()
-        .eq("id", room.id);
-    } else if (playerId) {
-      await supabase
-        .from("players")
-        .delete()
-        .eq("id", playerId);
-    }
+    if (isReturningHome) return;
+    setIsReturningHome(true);
+    setError("");
 
-    router.push("/");
+    try {
+      if (isHost && room) {
+        const { error: deleteError } = await supabase
+          .from("rooms")
+          .delete()
+          .eq("id", room.id);
+        if (deleteError) throw new Error(deleteError.message);
+      } else if (playerId) {
+        const { error: deleteError } = await supabase
+          .from("players")
+          .delete()
+          .eq("id", playerId);
+        if (deleteError) throw new Error(deleteError.message);
+      }
+
+      router.push("/");
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : "Could not return home.");
+      setIsReturningHome(false);
+    }
   }
 
   const modeLabel =
@@ -1405,11 +1418,16 @@ export default function PartyGamePage() {
             <button
               type="button"
               onClick={returnHome}
-              className="mt-8 w-full rounded-3xl bg-gradient-to-r from-blue-500 to-sky-400 px-6 py-5 text-2xl font-black text-white shadow-lg transition hover:scale-[1.02]"
+              disabled={isReturningHome}
+              className={`mt-8 w-full rounded-3xl px-6 py-5 text-2xl font-black text-white shadow-lg transition disabled:cursor-not-allowed ${
+                isReturningHome
+                  ? "scale-[1.02] bg-blue-700 ring-4 ring-blue-200 dark:ring-blue-900"
+                  : "bg-gradient-to-r from-blue-500 to-sky-400 hover:scale-[1.02]"
+              }`}
             >
               <span className="flex items-center justify-center gap-3">
                 <Home className="h-6 w-6" />
-                Return Home
+                {isReturningHome ? "Returning..." : "Return Home"}
               </span>
             </button>
           </>

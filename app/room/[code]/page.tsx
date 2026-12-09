@@ -35,6 +35,7 @@ export default function RoomPage() {
   const [players, setPlayers] = useState<Player[]>([]);
   const avatarUrls = useRoomAvatarUrls(roomId, players);
   const [error, setError] = useState("");
+  const [isLeaving, setIsLeaving] = useState(false);
   const leavingRef = useRef(false);
 
   function redirectIfRemoved(currentPlayers: Player[]) {
@@ -49,16 +50,20 @@ export default function RoomPage() {
   }
 
   async function leaveGame() {
+    if (isLeaving) return;
     if (!playerId) {
       router.push("/");
       return;
     }
 
+    setError("");
+    setIsLeaving(true);
     try {
       if (!roomId) throw new Error("Room is still loading.");
       await changeRoomMembership("leave", roomId, playerId);
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : "Could not leave room.");
+      setIsLeaving(false);
       return;
     }
 
@@ -201,9 +206,14 @@ export default function RoomPage() {
           <button
             type="button"
             onClick={leaveGame}
-            className="mt-4 w-full rounded-3xl bg-red-400 py-4 text-xl font-bold text-white shadow-lg transition hover:scale-[1.02] hover:bg-red-500"
+            disabled={isLeaving}
+            className={`mt-4 w-full rounded-3xl py-4 text-xl font-bold text-white shadow-lg transition disabled:cursor-not-allowed ${
+              isLeaving
+                ? "scale-[1.02] bg-red-700 ring-4 ring-red-200 dark:ring-red-900"
+                : "bg-red-400 hover:scale-[1.02] hover:bg-red-500"
+            }`}
           >
-            Leave Game
+            {isLeaving ? "Leaving..." : "Leave Game"}
           </button>
 
           {error && <p className="mt-4 text-center font-medium text-red-500">{error}</p>}

@@ -97,6 +97,7 @@ export default function HostPage() {
   const [selectedGame, setSelectedGame] = useState<AvailableGame>("spicy");
   const [error, setError] = useState("");
   const [isStarting, setIsStarting] = useState(false);
+  const [isEnding, setIsEnding] = useState(false);
   const [kickingPlayerId, setKickingPlayerId] = useState<string | null>(null);
 
   const canStart = players.length >= 2;
@@ -121,13 +122,15 @@ export default function HostPage() {
   }
 
   async function endGame() {
-    if (!roomId) return;
+    if (!roomId || isEnding) return;
 
-    //if (!window.confirm("Close this room permanently? Everyone will leave and their unused photos will be deleted.")) return;
+    setError("");
+    setIsEnding(true);
     try {
       await changeRoomMembership("close", roomId);
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : "Could not close room.");
+      setIsEnding(false);
       return;
     }
 
@@ -448,9 +451,14 @@ export default function HostPage() {
             <button
               type="button"
               onClick={endGame}
-              className="mt-4 w-full rounded-3xl bg-red-400 py-4 text-xl font-bold text-white shadow-lg transition hover:scale-[1.02] hover:bg-red-500"
+              disabled={isEnding}
+              className={`mt-4 w-full rounded-3xl py-4 text-xl font-bold text-white shadow-lg transition disabled:cursor-not-allowed ${
+                isEnding
+                  ? "scale-[1.02] bg-red-700 ring-4 ring-red-200 dark:ring-red-900"
+                  : "bg-red-400 hover:scale-[1.02] hover:bg-red-500"
+              }`}
             >
-              End Game
+              {isEnding ? "Ending..." : "End Game"}
             </button>
 
             {error && <p className="mt-4 text-center font-medium text-red-500">{error}</p>}

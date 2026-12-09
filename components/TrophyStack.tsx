@@ -43,6 +43,6 @@ export default function TrophyStack({ trophies, players, avatarUrls, isHost, bus
        </div>;
      })}
    </div>
-   {shown >= trophies.length && (isHost ? <button onClick={onReturn} disabled={busy} className="mt-7 flex w-full items-center justify-center gap-2 rounded-3xl bg-gradient-to-r from-emerald-400 to-green-500 px-6 py-5 text-xl font-black text-white disabled:opacity-60">{busy ? "Returning..." : "Return to Lobby"}<ArrowRight /></button> : <p className="mt-7 font-bold text-sky-700 dark:text-sky-300">Waiting for host to return to lobby...</p>)}
+   {shown >= trophies.length && (isHost ? <button onClick={onReturn} disabled={busy} className={`mt-7 flex w-full items-center justify-center gap-2 rounded-3xl px-6 py-5 text-xl font-black text-white disabled:cursor-not-allowed ${busy ? "scale-[1.02] bg-emerald-700 ring-4 ring-emerald-200 dark:ring-emerald-900" : "bg-gradient-to-r from-emerald-400 to-green-500"}`}>{busy ? "Returning..." : "Return to Lobby"}<ArrowRight /></button> : <p className="mt-7 font-bold text-sky-700 dark:text-sky-300">Waiting for host to return to lobby...</p>)}
  </div>;
 }
