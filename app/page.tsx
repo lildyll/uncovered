@@ -80,7 +80,7 @@ function HomeAvatarPicker({
         )}
       </div>
       <p className="text-sm font-bold text-sky-700 dark:text-sky-300">
-        {file ? "Tap photo to change" : "Tap to add a photo (optional)"}
+        {/*file ? "Tap photo to change" : "Tap to add a photo (optional)"*/}
       </p>
       <input
         ref={inputRef}
@@ -329,7 +329,7 @@ export default function Home() {
       <div className="absolute top-1/3 right-0 w-24 h-24 bg-white/20 dark:bg-white/10 rounded-full blur-2xl" />
 
       <Link href="/log" aria-label="View Uncovered statistics" title="Game statistics" className="fixed bottom-4 left-4 z-50 rounded-full border border-white/30 bg-white/80 p-3 text-slate-700 shadow-lg backdrop-blur-md transition hover:scale-105 dark:bg-slate-800 dark:text-sky-300"><ChartNoAxesColumnIncreasing className="h-5 w-5" /></Link>
-      <div className="mt-0 mb-4 relative z-10">
+      <div className="mt-0 mb-12 relative z-10">
         <UncoveredLogo />
       </div>
 
