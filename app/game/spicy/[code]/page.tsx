@@ -31,9 +31,11 @@ type Result = {
 function AnimatedPercentage({
   percent,
   delay = 150,
+  unanimous = false,
 }: {
   percent: number;
   delay?: number;
+  unanimous?: boolean;
 }) {
   const [displayPercent, setDisplayPercent] = useState(0);
 
@@ -72,8 +74,12 @@ function AnimatedPercentage({
 
   return (
     <>
-      <p className="text-2xl font-black text-blue-500">
-        {displayPercent}%
+      <p className="text-2xl font-black text-blue-500" aria-label={`${displayPercent}%`}>
+        {unanimous && displayPercent === 100 ? (
+          <span className="unanimous-glow text-amber-600 dark:text-amber-300" aria-hidden="true">
+            {"100%".split("").map((digit, i) => <span key={i} className="unanimous-digit inline-block" style={{ animationDelay: `${i * 110}ms` }}>{digit}</span>)}
+          </span>
+        ) : `${displayPercent}%`}
       </p>
 
       <div className="mt-1 h-3 overflow-hidden rounded-full bg-sky-100 dark:bg-slate-700">
@@ -505,6 +511,12 @@ export default function SpicyGamePage() {
       <div className="absolute bottom-10 right-10 h-40 w-40 rounded-full bg-cyan-200/30 blur-3xl" />
 
       {room && <HostMenu roomId={room.id} game="spicy" isHost={isHost} />}
+        {room.game_phase !== "finished" && (
+          <p className="mb-2 shrink-0 text-sm font-bold text-sky-800 dark:text-sky-200">
+            Round {room.current_round} / {totalRounds}
+          </p>
+        )}
+      <style>{`@keyframes unanimousWave {0%, 18%, 100% {transform:translateY(0)} 8% {transform:translateY(-4px)}} .unanimous-digit {animation:unanimousWave 3s ease-in-out infinite} .unanimous-glow {text-shadow:0 0 12px rgba(245,158,11,.65)} @media(prefers-reduced-motion:reduce){.unanimous-digit{animation:none}}`}</style>
       <section className="relative z-10 flex min-h-0 w-full max-w-2xl flex-1 flex-col rounded-3xl border border-white/50 dark:border-slate-600/60 bg-white/70 dark:bg-slate-900/85 p-3 text-center shadow-2xl sm:p-5">
         <ConnectionStatus {...sync} error={error} />
         <div className="flex shrink-0 items-center justify-center gap-2">
@@ -514,20 +526,16 @@ export default function SpicyGamePage() {
           </p>
         </div>
 
-        {room.game_phase !== "finished" && (
-          <p className="mt-1 shrink-0 text-sm font-bold text-slate-500 dark:text-slate-400">
-            Round {room.current_round} / {totalRounds}
-          </p>
-        )}
 
-        <div key={`${room.id}:${room.current_round}:${room.game_phase}:${Boolean(room.trophy_phase)}`} className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-2 pb-3 [scrollbar-gutter:stable]">
+
+        <div key={`${room.id}:${room.current_round}:${room.game_phase}:${Boolean(room.trophy_phase)}`} className={`min-h-0 flex-1 overflow-y-auto overscroll-contain px-2 pb-3 ${room.game_phase === "question" ? "flex flex-col" : ""}`}>
         {room.game_phase === "question" && (
           <>
             <h1 className="mt-3 text-2xl font-black leading-tight text-slate-800 dark:text-slate-100 md:text-4xl">
               {room.current_question}
             </h1>
 
-            <div className="mt-2 grid grid-cols-1 gap-2 sm:grid-cols-2">
+            <div className="mt-3 grid flex-1 auto-rows-fr grid-cols-1 gap-3">
               <button
                 type="button"
                 onClick={() =>
@@ -536,7 +544,7 @@ export default function SpicyGamePage() {
                 disabled={
                   Boolean(selectedAnswer) || isSubmitting
                 }
-                className={`min-h-20 w-full rounded-3xl px-4 py-3 text-xl font-black text-white shadow-lg transition md:text-3xl ${
+                className={`min-h-24 w-full break-words rounded-3xl px-4 py-4 text-2xl font-black text-white shadow-lg transition md:text-3xl ${
                   selectedAnswer === room.option_one
                     ? "scale-[1.02] bg-emerald-600 ring-4 ring-white"
                     : "bg-gradient-to-r from-emerald-400 to-green-400 hover:scale-[1.02]"
@@ -556,7 +564,7 @@ export default function SpicyGamePage() {
                 disabled={
                   Boolean(selectedAnswer) || isSubmitting
                 }
-                className={`min-h-20 w-full rounded-3xl px-4 py-3 text-xl font-black text-white shadow-lg transition md:text-3xl ${
+                className={`min-h-24 w-full break-words rounded-3xl px-4 py-4 text-2xl font-black text-white shadow-lg transition md:text-3xl ${
                   selectedAnswer === room.option_two
                     ? "scale-[1.02] bg-pink-600 ring-4 ring-white"
                     : "bg-gradient-to-r from-red-400 to-pink-400 hover:scale-[1.02]"
@@ -583,29 +591,7 @@ export default function SpicyGamePage() {
             <ResultCelebration
               roundKey={`${room.id}:${room.current_round}:${room.current_question}`}
               uncovered={Boolean(room.current_result_uncovered)}
-              unanimous={results.length === 2 && results.reduce((sum, r) => sum + r.count, 0) >= 2 && results.some(r => r.percent === 100)}
-              split={results.length === 2 && results[0].count > 0 && results[0].count === results[1].count}
-              loneWolf={results.length === 2 && results.reduce((sum, r) => sum + r.count, 0) >= 3 && results.some(r => r.count === 1)}
             />
-          {room.current_result_uncovered ? (
-            <div className="mt-2 rounded-3xl bg-gradient-to-r from-red-400 to-pink-400 px-3 py-2 text-white shadow-lg">
-              <p className="text-sm font-black uppercase tracking-widest">
-                Uncovered!
-              </p>
-
-              <p className="mt-1 font-bold">
-                This round&apos;s votes are not anonymous.
-              </p>
-            </div>
-          ) : (
-            <p className="mt-2 text-sm font-bold text-slate-400 dark:text-slate-400">
-              Votes are anonymous this round
-            </p>
-          )}
-            <p className="mt-3 text-sm font-black uppercase tracking-wide text-sky-500 dark:text-sky-300">
-              Results
-            </p>
-
             <h1 className="mt-3 text-2xl font-black leading-tight text-slate-800 dark:text-slate-100 md:text-4xl">
               {room.current_question}
             </h1>
@@ -624,6 +610,7 @@ export default function SpicyGamePage() {
                     <div className="w-20 shrink-0 sm:w-28">
                       <AnimatedPercentage
                         percent={result.percent}
+                            unanimous={result.count >= 2 && results.every(r => r.answer === result.answer || r.count === 0)}
                         delay={200 + index * 150}
                       />
                     </div>

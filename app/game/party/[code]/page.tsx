@@ -70,10 +70,12 @@ type RankingReveal = {
 function AnimatedPercentage({
   percent,
   delay = 150,
+  unanimous = false,
   barClassName = "bg-gradient-to-r from-violet-400 to-purple-500",
 }: {
   percent: number;
   delay?: number;
+  unanimous?: boolean;
   barClassName?: string;
 }) {
   const [displayPercent, setDisplayPercent] = useState(0);
@@ -113,8 +115,12 @@ function AnimatedPercentage({
 
   return (
     <>
-      <p className="text-2xl font-black text-blue-500">
-        {displayPercent}%
+      <p className="text-2xl font-black text-blue-500" aria-label={`${displayPercent}%`}>
+        {unanimous && displayPercent === 100 ? (
+          <span className="unanimous-glow text-amber-600 dark:text-amber-300" aria-hidden="true">
+            {"100%".split("").map((digit, i) => <span key={i} className="unanimous-digit inline-block" style={{ animationDelay: `${i * 110}ms` }}>{digit}</span>)}
+          </span>
+        ) : `${displayPercent}%`}
       </p>
 
       <div className="mt-1 h-3 overflow-hidden rounded-full bg-sky-100 dark:bg-slate-700">
@@ -901,6 +907,15 @@ export default function PartyGamePage() {
 
       {room && <HostMenu roomId={room.id} game="party" isHost={isHost} />}
       <style>{`@keyframes partyWinnerImpact {0%{transform:scale(.92);filter:brightness(1.2)}65%{transform:scale(1.045)}100%{transform:scale(1.03)}} .party-winner-impact{animation:partyWinnerImpact 480ms ease-out both}@media(prefers-reduced-motion:reduce){.party-winner-impact{animation:none}}`}</style>
+        {room.game_phase !==
+          "finished" && (
+          <p className="mb-2 shrink-0 text-sm font-bold text-sky-800 dark:text-sky-200">
+            Round {room.current_round} /{" "}
+            {totalRounds}
+          </p>
+        )}
+      <style>{`@keyframes unanimousWave {0%, 18%, 100% {transform:translateY(0)} 8% {transform:translateY(-4px)}} .unanimous-digit {animation:unanimousWave 3s ease-in-out infinite} .unanimous-glow {text-shadow:0 0 12px rgba(245,158,11,.65)} @media(prefers-reduced-motion:reduce){.unanimous-digit{animation:none}}`}</style>
+      <style>{`.shot-slider::-webkit-slider-runnable-track{height:14px;border-radius:999px;background:#f9a8d4}.shot-slider::-webkit-slider-thumb{appearance:none;width:36px;height:36px;margin-top:-11px;border-radius:50%;background:#f43f5e;border:3px solid white;box-shadow:0 2px 6px #0003}.shot-slider::-moz-range-track{height:14px;border-radius:999px;background:#f9a8d4}.shot-slider::-moz-range-thumb{width:30px;height:30px;border-radius:50%;background:#f43f5e;border:3px solid white}.shot-slider:disabled{opacity:.6;cursor:default}`}</style>
       <section className="relative z-10 flex min-h-0 w-full max-w-2xl flex-1 flex-col rounded-3xl border border-white/50 dark:border-slate-600/60 bg-white/70 dark:bg-slate-900/85 p-3 text-center shadow-2xl sm:p-5">
         <ConnectionStatus {...sync} error={error} />
         <div className="flex shrink-0 items-center justify-center gap-2">
@@ -922,15 +937,9 @@ export default function PartyGamePage() {
           </p>
         </div>
 
-        {room.game_phase !==
-          "finished" && (
-          <p className="mt-1 shrink-0 text-sm font-bold text-slate-500 dark:text-slate-400">
-            Round {room.current_round} /{" "}
-            {totalRounds}
-          </p>
-        )}
 
-        <div key={`${room.id}:${room.current_round}:${room.game_phase}:${Boolean(room.trophy_phase)}`} className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-2 pb-3 [scrollbar-gutter:stable]">
+
+        <div key={`${room.id}:${room.current_round}:${room.game_phase}:${Boolean(room.trophy_phase)}`} className={`min-h-0 flex-1 overflow-y-auto overscroll-contain px-2 pb-3 ${room.game_phase === "question" ? "flex flex-col" : ""}`}>
         {room.game_phase ===
           "question" && (
           <>
@@ -942,7 +951,7 @@ export default function PartyGamePage() {
           room.current_question_type === "never_have_i_ever" ||
           room.current_question_type === "yes_no" ||
           room.current_question_type === "player_choice") && (
-              <div className="mt-2 grid grid-cols-1 gap-2 sm:grid-cols-2">
+              <div className="mt-3 grid flex-1 auto-rows-fr grid-cols-1 gap-3">
                 <button
                   type="button"
                   onClick={() =>
@@ -955,7 +964,7 @@ export default function PartyGamePage() {
                       selectedAnswer
                     ) || isSubmitting
                   }
-                  className={`min-h-20 w-full rounded-3xl px-4 py-3 text-xl font-black text-white shadow-lg transition ${
+                  className={`min-h-24 w-full break-words rounded-3xl px-4 py-4 text-2xl font-black text-white shadow-lg transition ${
                     selectedAnswer ===
                     room.option_one
                       ? "scale-[1.02] bg-violet-600 ring-4 ring-white"
@@ -977,7 +986,7 @@ export default function PartyGamePage() {
                       selectedAnswer
                     ) || isSubmitting
                   }
-                  className={`min-h-20 w-full rounded-3xl px-4 py-3 text-xl font-black text-white shadow-lg transition ${
+                  className={`min-h-24 w-full break-words rounded-3xl px-4 py-4 text-2xl font-black text-white shadow-lg transition ${
                     selectedAnswer ===
                     room.option_two
                       ? "scale-[1.02] bg-pink-600 ring-4 ring-white"
@@ -992,7 +1001,7 @@ export default function PartyGamePage() {
             {room.current_question_type ===
               "how_many_shots" && (
               <div className="mt-2 rounded-3xl bg-white dark:bg-slate-800 p-4 shadow-md">
-                <p className="text-5xl font-black text-rose-500">
+                <p className="flex min-h-[6.5rem] items-center justify-center break-words text-4xl font-black leading-tight text-rose-500">
                   {displayScaleValue(shotValue)}
                 </p>
 
@@ -1018,7 +1027,7 @@ export default function PartyGamePage() {
                       )
                     )
                   }
-                  className="mt-3 w-full accent-rose-500"
+                  className="shot-slider mt-3 h-12 w-full cursor-pointer touch-none appearance-none bg-transparent"
                 />
 
                 <div className="mt-2 flex justify-between text-sm font-black text-slate-400 dark:text-slate-400">
@@ -1069,32 +1078,7 @@ export default function PartyGamePage() {
             <ResultCelebration
               roundKey={`${room.id}:${room.current_round}:${room.current_question}`}
               uncovered={Boolean(room.current_result_uncovered)}
-              unanimous={binaryResults.length === 2 && binaryResults.reduce((sum, r) => sum + r.count, 0) >= 2 && binaryResults.some(r => r.percent === 100)}
-              split={binaryResults.length === 2 && binaryResults[0].count > 0 && binaryResults[0].count === binaryResults[1].count}
-              loneWolf={binaryResults.length === 2 && binaryResults.reduce((sum, r) => sum + r.count, 0) >= 3 && binaryResults.some(r => r.count === 1)}
             />
-            {room.current_result_uncovered ? (
-              <div className="mt-2 rounded-3xl bg-gradient-to-r from-red-400 to-pink-400 px-3 py-2 text-white shadow-lg">
-                <p className="text-sm font-black uppercase tracking-widest">
-                  Uncovered!
-                </p>
-                <p className="mt-1 font-bold">
-                  This round&apos;s
-                  responses are not
-                  anonymous.
-                </p>
-              </div>
-            ) : (
-              <p className="mt-2 text-sm font-bold text-slate-400 dark:text-slate-400">
-                Responses are anonymous
-                this round
-              </p>
-            )}
-
-            <p className="mt-3 text-sm font-black uppercase tracking-wide text-sky-500 dark:text-sky-300">
-              Results
-            </p>
-
             <h1 className="mt-3 text-2xl font-black leading-tight text-slate-800 dark:text-slate-100 md:text-4xl">
               {room.current_question}
             </h1>
@@ -1120,6 +1104,7 @@ export default function PartyGamePage() {
                         <div className="w-20 shrink-0 sm:w-28">
                           <AnimatedPercentage
                             percent={result.percent}
+                            unanimous={result.count >= 2 && binaryResults.every(r => r.answer === result.answer || r.count === 0)}
                             delay={200 + index * 150}
                             barClassName={
                               index === 0
@@ -1201,26 +1186,31 @@ export default function PartyGamePage() {
             {room.current_question_type ===
               "most_likely" && (
               <div className="mt-3">
-                {revealedRankingCount < rankingResults.length && (
-                  <div className="mb-2 rounded-3xl bg-gradient-to-r from-violet-500 to-purple-600 p-3 text-white shadow-lg">
-                    <p className="text-sm font-black uppercase tracking-widest text-white/80">
-                      Revealing the rankings
-                    </p>
-
-                    <p className="mt-1 text-2xl font-black">
-                      {revealedRankingCount === 0
-                        ? "Calculating..."
-                        : `${rankingResults.length - revealedRankingCount} remaining`}
-                    </p>
+                {revealedRanking.some(r => rankingResults.findIndex(p => p.playerId === r.playerId) < 3) && (
+                  <div className="mb-3 grid grid-cols-3 items-end gap-2 pt-8">
+                    {[2, 1, 3].map(place => {
+                      const result = rankingResults[place - 1];
+                      const visible = result && revealedRanking.some(r => r.playerId === result.playerId);
+                      if (!visible) return <div key={place} />;
+                      return (
+                        <div key={place} className="relative min-w-0">
+                          {place === 1 && <CelebrationBurst kind="stars" triggerKey={`${room.id}:${room.current_round}:${result.playerId}:winner`} />}
+                          <div className="relative mx-auto flex w-fit justify-center">
+                            {place === 1 && <Crown className="absolute -top-7 left-1/2 h-8 w-8 -translate-x-1/2 -rotate-12 fill-amber-400 text-amber-700" />}
+                            <PlayerAvatar name={result.name} src={avatarUrls[result.playerId]} size="md" />
+                          </div>
+                          <p className="mt-1 break-words text-sm font-black text-slate-800 dark:text-slate-100">{result.name}</p>
+                          <p className="mb-1 text-xs font-bold text-slate-600 dark:text-slate-300">Avg. #{result.averagePlacement.toFixed(1)}</p>
+                          <div className={`flex items-start justify-center rounded-t-xl pt-3 text-2xl font-black text-slate-900 shadow-md ${place === 1 ? "h-28 bg-gradient-to-b from-yellow-300 to-amber-500" : place === 2 ? "h-20 bg-gradient-to-b from-slate-200 to-slate-400" : "h-14 bg-gradient-to-b from-orange-200 to-orange-400"}`}>
+                            #{place}
+                          </div>
+                        </div>
+                      );
+                    })}
                   </div>
                 )}
-
-                <p className="mb-2 text-sm font-black uppercase tracking-wide text-slate-500 dark:text-slate-400">
-                  Revealing least likely to most likely
-                </p>
-
                 <div className="space-y-2">
-                  {revealedRanking.map((result) => {
+                  {revealedRanking.filter(result => rankingResults.findIndex(p => p.playerId === result.playerId) >= 3).map((result) => {
                     const originalPlacement =
                       rankingResults.findIndex(
                         (item) =>
@@ -1292,13 +1282,6 @@ export default function PartyGamePage() {
                     );
                   })}
                 </div>
-
-                {revealedRankingCount === rankingResults.length &&
-                  rankingResults.length > 0 && (
-                    <p className="mt-2 text-sm font-black uppercase tracking-wide text-slate-500 dark:text-slate-400">
-                      Most likely revealed
-                    </p>
-                  )}
 
                 {room.current_result_uncovered &&
                   rankingRevealComplete && (
