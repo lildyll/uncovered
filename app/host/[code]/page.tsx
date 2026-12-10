@@ -1,11 +1,12 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
 import {
   ArrowRight,
   Flame,
   Gamepad2,
+  ChevronDown,
   PartyPopper,
   Sparkles,
   Trophy,
@@ -31,7 +32,6 @@ import { createFoolMeOnceGame } from "@/lib/fool-me-once";
 import { createParanoiaGame } from "@/lib/paranoia";
 import type { Player } from "@/lib/types";
 import { makeUncoveredRounds, type UncoveredFrequency } from "@/lib/game-settings";
-import UncoveredLogo from "@/components/UncoveredLogo";
 import LobbyTrophies from "@/components/LobbyTrophies";
 import PlayerAvatar from "@/components/PlayerAvatar";
 import { useRoomAvatarUrls } from "@/lib/use-room-avatar-urls";
@@ -90,17 +90,42 @@ export default function HostPage() {
   const [roomId, setRoomId] = useState("");
   const [players, setPlayers] = useState<Player[]>([]);
   const avatarUrls = useRoomAvatarUrls(roomId, players);
-  const [aftershock, setAftershock] = useState(true);
+  const aftershock = true;
   const [totalRounds, setTotalRounds] = useState(20);
-  const [frequency, setFrequency] = useState<UncoveredFrequency>("normal");
-  const [anonymousOnly, setAnonymousOnly] = useState(false);
+  const frequency: UncoveredFrequency = "normal";
+  const anonymousOnly = false;
   const [selectedGame, setSelectedGame] = useState<AvailableGame>("spicy");
+  const pickerRef = useRef<HTMLDialogElement>(null);
+  const quitRef = useRef<HTMLDialogElement>(null);
+  const [isSelecting, setIsSelecting] = useState(false);
   const [error, setError] = useState("");
   const [isStarting, setIsStarting] = useState(false);
   const [isEnding, setIsEnding] = useState(false);
   const [kickingPlayerId, setKickingPlayerId] = useState<string | null>(null);
 
   const canStart = players.length >= 2;
+  const currentGame = games.find(game => game.id === selectedGame) || games[0];
+  const CurrentGameIcon = currentGame.icon;
+
+  async function selectGame(game: AvailableGame) {
+    if (!roomId || isSelecting || isStarting || isEnding) return;
+    setIsSelecting(true);
+    setError("");
+    try {
+      const { data, error } = await supabase.from("rooms")
+        .update({ selected_game: game })
+        .eq("id", roomId).eq("game_started", false).eq("game_phase", "lobby")
+        .select("id");
+      if (error) throw new Error(error.message);
+      if (!data?.length) throw new Error("Room is no longer in the lobby.");
+      setSelectedGame(game);
+      pickerRef.current?.close();
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : "Could not select game.");
+    } finally {
+      setIsSelecting(false);
+    }
+  }
 
   async function kickPlayer(player: Player) {
     if (!roomId || !playerId || player.id === playerId || kickingPlayerId) return;
@@ -122,7 +147,7 @@ export default function HostPage() {
   }
 
   async function endGame() {
-    if (!roomId || isEnding) return;
+    if (!roomId || isEnding || isStarting || isSelecting) return;
 
     setError("");
     setIsEnding(true);
@@ -131,6 +156,7 @@ export default function HostPage() {
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : "Could not close room.");
       setIsEnding(false);
+      quitRef.current?.close();
       return;
     }
 
@@ -148,6 +174,7 @@ export default function HostPage() {
     setPlayers(currentPlayers);
     setError("");
     const game = snapshot.selected_game as AvailableGame | null;
+    if (!snapshot.game_started) setSelectedGame(games.some(entry => entry.id === game) && game ? game : "spicy");
     if (snapshot.game_started && game && ["spicy", "party", "truth_or_dare", "fool_me_once", "paranoia"].includes(game)) {
       router.replace(`/game/${getGamePath(game)}/${code}?name=${encodeURIComponent(hostName)}&playerId=${playerId || ""}&host=true`);
     }
@@ -188,7 +215,7 @@ export default function HostPage() {
   }, [roomId]);
 
   async function startGame() {
-    if (!canStart || !roomId || isStarting) return;
+    if (!canStart || !roomId || isStarting || isSelecting || isEnding) return;
 
     setError("");
     setIsStarting(true);
@@ -295,69 +322,50 @@ export default function HostPage() {
 
 
   return (
-    <main className="relative min-h-screen overflow-hidden bg-gradient-to-br from-sky-300 dark:from-slate-950 via-sky-200 dark:via-slate-900 to-cyan-100 dark:to-indigo-950 px-6 pt-2 pb-6">
+    <main className="relative h-dvh overflow-hidden bg-gradient-to-br from-sky-300 dark:from-slate-950 via-sky-200 dark:via-slate-900 to-cyan-100 dark:to-indigo-950 px-3 pt-3 pb-2 sm:px-6">
       <div className="absolute left-10 top-20 h-32 w-32 rounded-full bg-white/20 dark:bg-white/10 blur-2xl" />
       <div className="absolute bottom-10 right-10 h-40 w-40 rounded-full bg-cyan-200/30 blur-3xl" />
 
-      <div className="relative z-10 mx-auto flex w-full max-w-5xl flex-col gap-6">
-        <header className="text-center">
-          <UncoveredLogo />
+      <div className="relative z-10 mx-auto flex h-full min-h-0 w-full max-w-2xl flex-col gap-3">
+        <header className="relative shrink-0 text-center">
+          <button type="button" aria-label="Quit game" disabled={isEnding || isStarting || isSelecting || !roomId} onClick={() => quitRef.current?.showModal()} className="absolute left-2 top-2 z-10 rounded-xl bg-red-100 p-3 text-red-600 disabled:opacity-50 dark:bg-red-950 dark:text-red-300"><X className="h-5 w-5" /></button>
+          <div className="rounded-3xl bg-white p-3 shadow-md dark:bg-slate-800">
+            <p className="text-sm font-bold uppercase tracking-wide text-sky-600 dark:text-sky-300">Room Code</p>
+            <p className="mt-1 text-4xl font-black tracking-widest text-blue-500 dark:text-blue-400">{code}</p>
+          </div>
           <ConnectionStatus {...sync} error={error} />
-
-          <p className="mt-4 text-lg font-semibold text-sky-700 dark:text-sky-300">Host Lobby</p>
+          <p className="mt-1 text-sm font-semibold text-sky-700 dark:text-sky-300">Host Lobby</p>
         </header>
 
-        <section className="grid gap-6 md:grid-cols-[1fr_1.2fr]">
-          <div className="rounded-[36px] border border-white/50 dark:border-slate-600/60 bg-white/70 dark:bg-slate-900/85 p-6 shadow-2xl backdrop-blur-md">
-            <div className="flex items-center gap-4">
-              <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-gradient-to-r from-blue-500 to-sky-400 shadow-lg">
-                <PlayerAvatar name={hostName} src={avatarUrls[playerId || ""]} size="md" />
-              </div>
-              <div>
-                <p className="text-sm font-bold uppercase tracking-wide text-sky-500 dark:text-sky-300">Host</p>
-                <h2 className="text-3xl font-black text-slate-800 dark:text-slate-100">{hostName}</h2>
-              </div>
-            </div>
-
-            <div className="mt-6 rounded-3xl bg-white dark:bg-slate-800 p-5 text-center shadow-md">
-              <p className="text-sm font-bold uppercase tracking-wide text-sky-500 dark:text-sky-300">Room Code</p>
-              <p className="mt-2 text-5xl font-black tracking-widest text-blue-500">{code}</p>
-            </div>
-
-            <div className="mt-6 rounded-3xl bg-white dark:bg-slate-800 p-5 shadow-md">
-              <div className="mb-4 flex items-center gap-3">
+        <section className="flex min-h-0 flex-1 flex-col gap-3">
+          <div className="flex min-h-0 flex-1 flex-col rounded-3xl bg-white/70 p-2 shadow-xl dark:bg-slate-900/85">
+            <div className="flex min-h-0 flex-1 flex-col rounded-2xl bg-white p-3 dark:bg-slate-800">
+              <button type="button" aria-label="Choose a game" disabled={isSelecting || isStarting || isEnding || !roomId} onClick={() => pickerRef.current?.showModal()} className="mb-2 flex w-full shrink-0 items-center justify-center gap-2 rounded-2xl bg-violet-100 px-3 py-3 text-violet-800 dark:bg-violet-950/70 dark:text-violet-200 disabled:opacity-60">
+                <CurrentGameIcon className="h-6 w-6 shrink-0" />
+                <span className="text-xl font-black">{currentGame.name}</span><ChevronDown className="h-5 w-5" />
+              </button>
+              <div className="mb-2 flex shrink-0 items-center gap-3">
                 <Users className="h-6 w-6 text-emerald-400" />
-                <h3 className="text-xl font-black text-slate-800 dark:text-slate-100">Players Joined</h3>
+                <h3 className="text-xl font-black text-slate-800 dark:text-slate-100">Players Joined ({players.length})</h3>
               </div>
 
-              <div className="space-y-3">
+              <div className="grid min-h-0 grid-cols-2 content-start gap-2 overflow-y-auto overscroll-contain p-1">
                 {players.map((player) => (
-                  <div
-                    key={player.id}
-                    className="flex items-center justify-between gap-2 rounded-2xl bg-sky-50 dark:bg-slate-800/80 px-4 py-3"
-                  >
-                    <div className="flex min-w-0 flex-1 items-center gap-3">
-                      <PlayerAvatar name={player.name} src={avatarUrls[player.id]} size="sm" />
-                      <div className="min-w-0 flex-1">
-                        <p className="break-words font-bold text-slate-700 dark:text-slate-200">{player.name}</p>
-                        <LobbyTrophies count={player.trophy_count ?? 0} />
-                      </div>
+                  <div key={player.id} className={`relative flex min-w-0 flex-col items-center rounded-2xl px-2 pb-2 pt-8 text-center ${
+                    player.id === playerId
+                      ? "bg-blue-50 ring-2 ring-blue-200 dark:bg-blue-950/70 dark:ring-blue-700"
+                      : "bg-sky-50 dark:bg-slate-700/60"
+                  }`}>
+                    <PlayerAvatar name={player.name} src={avatarUrls[player.id]} size="md" />
+                    <p className="mt-2 w-full break-words [overflow-wrap:anywhere] font-bold leading-tight text-slate-700 dark:text-slate-100">{player.name}</p>
+                    <div className="mt-1 flex min-h-6 flex-1 items-end justify-center">
+                      <LobbyTrophies count={player.trophy_count ?? 0} />
                     </div>
-
                     {player.id === playerId ? (
-                      <span className="rounded-full bg-yellow-100 dark:bg-amber-950 px-3 py-1 text-xs font-bold text-yellow-700 dark:text-yellow-300">
-                        Host
-                      </span>
+                      <span className="absolute right-2 top-2 rounded-full bg-yellow-100 px-2 py-1 text-xs font-bold text-yellow-700 dark:bg-amber-950 dark:text-yellow-300">Host</span>
                     ) : (
-                      <button
-                        type="button"
-                        aria-label={`Kick ${player.name}`}
-                        title={`Remove ${player.name}`}
-                        onClick={() => kickPlayer(player)}
-                        disabled={Boolean(kickingPlayerId) || isStarting}
-                        className="rounded-xl bg-red-100 dark:bg-red-950 p-2 text-red-600 dark:text-red-300 transition hover:bg-red-200 disabled:cursor-not-allowed disabled:opacity-40"
-                      >
-                        <X className="h-5 w-5" />
+                      <button type="button" aria-label={`Kick ${player.name}`} title={`Remove ${player.name}`} onClick={() => kickPlayer(player)} disabled={Boolean(kickingPlayerId) || isStarting} className="absolute right-2 top-2 rounded-xl bg-red-100 p-2 text-red-600 transition hover:bg-red-200 disabled:cursor-not-allowed disabled:opacity-40 dark:bg-red-950 dark:text-red-300">
+                        <X className="h-4 w-4" />
                       </button>
                     )}
                   </div>
@@ -366,78 +374,21 @@ export default function HostPage() {
             </div>
           </div>
 
-          <div className="rounded-[36px] border border-white/50 dark:border-slate-600/60 bg-white/70 dark:bg-slate-900/85 p-6 shadow-2xl backdrop-blur-md">
-            <div className="mb-5 flex items-center gap-3">
-              <Gamepad2 className="h-7 w-7 text-violet-400" />
-              <h2 className="text-3xl font-black text-slate-800 dark:text-slate-100">Choose a Game</h2>
-            </div>
-
-            <div className="grid gap-4">
-              {games.map((game) => {
-                const Icon = game.icon;
-                const isSelected = selectedGame === game.id;
-
-                return (
-                  <button
-                    key={game.id}
-                    type="button"
-                    onClick={() => setSelectedGame(game.id)}
-                    className={`rounded-3xl p-5 text-left shadow-md transition hover:scale-[1.01] ${
-                      isSelected
-                        ? "bg-gradient-to-r from-blue-500 to-sky-400 text-white"
-                        : "bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200"
-                    }`}
-                  >
-                    <div className="flex items-center gap-4">
-                      <div
-                        className={`flex h-14 w-14 items-center justify-center rounded-2xl ${
-                          isSelected ? "bg-white/20 dark:bg-white/10" : "bg-sky-100 dark:bg-slate-700"
-                        }`}
-                      >
-                        <Icon className={`h-7 w-7 ${isSelected ? "text-white" : "text-blue-500"}`} />
-                      </div>
-
-                      <div>
-                        <h3 className="text-2xl font-black">{game.name}</h3>
-                        <p className={`text-sm font-medium ${isSelected ? "text-white/80" : "text-slate-400 dark:text-slate-400"}`}>
-                          {game.description}
-                        </p>
-                      </div>
-                    </div>
-                  </button>
-                );
-              })}
-            </div>
-
-            {selectedGame === "paranoia" && (
-              <label className="mt-5 flex items-center gap-3 rounded-3xl bg-white p-5 font-bold text-slate-800 dark:bg-slate-800 dark:text-white">
-                <input type="checkbox" checked={aftershock} onChange={e => setAftershock(e.target.checked)} disabled={isStarting} className="h-5 w-5 accent-violet-500" />
-                <span>Final Haunt <span className="block text-sm font-normal">One hidden question returns at the end.</span></span>
-              </label>
-            )}
+          <div className="shrink-0 rounded-2xl bg-white/80 p-2 dark:bg-slate-900/85">
             {(selectedGame === "spicy" || selectedGame === "party") && (
-              <div className="mt-5 rounded-3xl bg-white p-5 shadow-md dark:bg-slate-800">
-                <h3 className="mb-4 text-lg font-black text-slate-800 dark:text-slate-100">Game Settings</h3>
-                <label className="block text-sm font-bold text-slate-600 dark:text-slate-300">Rounds</label>
+              <div className="rounded-xl bg-white p-2 dark:bg-slate-800">
+                <p className="text-sm font-black text-slate-600 dark:text-slate-300">Rounds</p>
                 <div className="mt-2 grid grid-cols-4 gap-2">
-                  {[5, 10, 15, 20].map(n => <button key={n} type="button" aria-pressed={totalRounds === n} onClick={() => setTotalRounds(n)} className={`rounded-xl py-3 font-black ${totalRounds === n ? "bg-blue-500 text-white" : "bg-sky-100 text-blue-700 dark:bg-slate-700 dark:text-slate-200"}`}>{n}</button>)}
+                  {[5, 10, 15, 20].map(n => <button key={n} type="button" disabled={isStarting} aria-pressed={totalRounds === n} onClick={() => setTotalRounds(n)} className={`rounded-xl py-2 font-black ${totalRounds === n ? "bg-blue-500 text-white" : "bg-sky-100 text-blue-700 dark:bg-slate-700 dark:text-slate-200"}`}>{n}</button>)}
                 </div>
-                <label htmlFor="uncovered-frequency" className="mt-5 block text-sm font-bold text-slate-600 dark:text-slate-300">Uncovered frequency</label>
-                <select id="uncovered-frequency" value={frequency} disabled={anonymousOnly} onChange={e => setFrequency(e.target.value as UncoveredFrequency)} className="mt-2 w-full rounded-xl bg-sky-100 p-3 font-bold text-slate-800 disabled:opacity-50 dark:bg-slate-700 dark:text-slate-100">
-                  <option value="low">Low (10%)</option><option value="normal">Normal (25%)</option><option value="chaos">Chaos (60%)</option>
-                </select>
-                <label className="mt-5 flex items-center gap-3 font-bold text-slate-700 dark:text-slate-200">
-                  <input type="checkbox" checked={anonymousOnly} onChange={e => setAnonymousOnly(e.target.checked)} className="h-5 w-5 accent-blue-500" /> Anonymous only
-                </label>
               </div>
             )}
-
             <button
               type="button"
               onClick={startGame}
-              disabled={!canStart || isStarting || sync.status !== "connected"}
-              className={`mt-6 w-full rounded-3xl py-5 text-2xl font-bold shadow-lg transition ${
-                canStart && !isStarting
+              disabled={!canStart || isStarting || isSelecting || isEnding || sync.status !== "connected"}
+              className={`mt-2 w-full rounded-2xl py-3 text-xl font-bold shadow-lg transition ${
+                canStart && !isStarting && !isSelecting && !isEnding && sync.status === "connected"
                   ? "bg-gradient-to-r from-emerald-400 to-green-400 text-white hover:scale-[1.02]"
                   : "cursor-not-allowed bg-slate-200 dark:bg-slate-700 text-slate-400 dark:text-slate-400"
               }`}
@@ -448,23 +399,44 @@ export default function HostPage() {
               </span>
             </button>
 
-            <button
-              type="button"
-              onClick={endGame}
-              disabled={isEnding}
-              className={`mt-4 w-full rounded-3xl py-4 text-xl font-bold text-white shadow-lg transition disabled:cursor-not-allowed ${
-                isEnding
-                  ? "scale-[1.02] bg-red-700 ring-4 ring-red-200 dark:ring-red-900"
-                  : "bg-red-400 hover:scale-[1.02] hover:bg-red-500"
-              }`}
-            >
-              {isEnding ? "Ending..." : "End Game"}
-            </button>
-
-            {error && <p className="mt-4 text-center font-medium text-red-500">{error}</p>}
+            {error && <p role="alert" className="mt-1 text-center text-sm text-red-600 dark:text-red-300">{error}</p>}
           </div>
         </section>
       </div>
+      <dialog ref={pickerRef} className="fixed inset-0 m-auto max-h-[85dvh] w-[calc(100%-2rem)] max-w-lg overflow-y-auto overscroll-contain rounded-3xl bg-sky-50 p-4 text-slate-800 shadow-2xl backdrop:bg-black/60 dark:bg-slate-900 dark:text-slate-100">
+            <div className="mb-4 flex items-center gap-3">
+              <Gamepad2 className="h-7 w-7 text-violet-400" />
+              <h2 className="text-2xl font-black text-slate-800 dark:text-slate-100">Choose a Game</h2><button type="button" aria-label="Close game picker" onClick={() => pickerRef.current?.close()} className="ml-auto rounded-xl p-2"><X className="h-6 w-6" /></button>
+            </div>
+            <div className="grid auto-rows-fr grid-cols-2 gap-3">
+              {games.map(game => {
+                const Icon = game.icon;
+                const isSelected = selectedGame === game.id;
+                return (
+                  <button key={game.id} type="button" aria-pressed={isSelected}
+                    disabled={isSelecting || isStarting || isEnding || !roomId}
+                    onClick={() => void selectGame(game.id)}
+                    className={`flex min-h-36 min-w-0 flex-col rounded-2xl p-3 text-left shadow-md transition disabled:cursor-not-allowed sm:p-4 ${isSelected ? "bg-gradient-to-r from-blue-600 to-sky-500 text-white ring-2 ring-blue-300" : "bg-white text-slate-700 dark:bg-slate-800 dark:text-slate-200"}`}>
+                    <div className="flex items-center gap-2">
+                      <Icon className={`h-8 w-8 shrink-0 ${isSelected ? "text-white" : "text-blue-500 dark:text-sky-300"}`} />
+                      <h3 className="min-w-0 break-words text-lg font-black leading-tight sm:text-xl">{game.name}</h3>
+                    </div>
+                    <p className={`mt-2 text-sm font-medium leading-tight ${isSelected ? "text-white" : "text-slate-600 dark:text-slate-300"}`}>{game.description}</p>
+                  </button>
+                );
+              })}
+            </div>
+
+        {error && <p role="alert" className="mt-3 text-sm text-red-600 dark:text-red-300">{error}</p>}
+      </dialog>
+      <dialog ref={quitRef} className="fixed inset-0 m-auto w-[calc(100%-2rem)] max-w-sm rounded-3xl bg-white p-6 text-center text-slate-800 shadow-2xl backdrop:bg-black/60 dark:bg-slate-800 dark:text-slate-100" onCancel={event => { if (isEnding) event.preventDefault(); }}>
+        <h2 className="text-xl font-black">Are you sure you want to quit this game?</h2>
+        <p className="mt-2 text-sm">This closes the room for everyone.</p>
+        <div className="mt-5 grid grid-cols-2 gap-3">
+          <button type="button" disabled={isEnding} onClick={() => quitRef.current?.close()} className="rounded-xl bg-slate-100 p-3 font-bold dark:bg-slate-700">No</button>
+          <button type="button" disabled={isEnding} onClick={() => void endGame()} className="rounded-xl bg-red-500 p-3 font-bold text-white disabled:opacity-50">{isEnding ? "Ending..." : "Yes"}</button>
+        </div>
+      </dialog>
     </main>
   );
 }
