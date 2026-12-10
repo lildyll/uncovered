@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { uploadPlayerAvatar } from "@/lib/avatar-upload";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import { Gamepad2, User, ArrowRight, Camera, X, ChartNoAxesColumnIncreasing } from "lucide-react";
+import { User, ArrowRight, Camera, X, ChartNoAxesColumnIncreasing } from "lucide-react";
 import { supabase } from "@/lib/supabase";
 import { ensureAnonymousUser } from "@/lib/auth";
 import UncoveredLogo from "@/components/UncoveredLogo";
@@ -49,7 +49,7 @@ function HomeAvatarPicker({
   }
 
   return (
-    <div className="mb-6 flex flex-col items-center gap-2">
+    <div className="mb-3 flex flex-col items-center gap-2">
       <div className="relative">
         <button
           type="button"
@@ -128,8 +128,58 @@ export default function Home() {
   const [isJoining, setIsJoining] = useState(false);
   const [isCreating, setIsCreating] = useState(false);
 
-  async function createRoom() {
-    if (isCreating) return;
+  const [popup, setPopup] = useState<"name" | "code" | null>(null);
+  const [draftName, setDraftName] = useState("");
+  const [afterName, setAfterName] = useState<"create" | "join" | null>(null);
+  const busy = isCreating || isJoining;
+
+  function openName(next: "create" | "join" | null = null) {
+    setDraftName(playerName);
+    setAfterName(next);
+    setError("");
+    setPopup("name");
+  }
+
+  function openJoin() {
+    setError("");
+    if (!playerName.trim()) { openName("join"); return; }
+    setJoinCode("");
+    setPopup("code");
+  }
+
+  function closePopup() {
+    if (busy) return;
+    setPopup(null);
+    setAfterName(null);
+    setError("");
+  }
+
+  useEffect(() => {
+    if (!popup) return;
+    function onKey(event: KeyboardEvent) {
+      if (event.key === "Escape" && !busy) {
+        setPopup(null);
+        setAfterName(null);
+        setError("");
+      }
+    }
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [popup, busy]);
+
+  function confirmName() {
+    const name = draftName.trim();
+    if (!name) return;
+    setPlayerName(name);
+    setError("");
+    setPopup(afterName === "join" ? "code" : null);
+    if (afterName === "join") setJoinCode("");
+    if (afterName === "create") void createRoom(name);
+    setAfterName(null);
+  }
+
+  async function createRoom(name = playerName.trim()) {
+    if (busy) return;
 
     setError("");
 
@@ -165,7 +215,7 @@ export default function Home() {
         .from("players")
         .insert({
           room_id: room.id,
-          name: playerName,
+          name: name,
           user_id: user.id,
           photo_path: photoPath,
         })
@@ -190,7 +240,7 @@ export default function Home() {
       }
 
       router.push(
-        `/host/${code}?name=${encodeURIComponent(playerName)}&playerId=${player.id}`
+        `/host/${code}?name=${encodeURIComponent(name)}&playerId=${player.id}`
       );
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : "Could not create room.");
@@ -200,7 +250,7 @@ export default function Home() {
   }
 
   async function joinRoom() {
-    if (isJoining) return;
+    if (busy) return;
 
     setError("");
 
@@ -279,27 +329,23 @@ export default function Home() {
       <div className="absolute top-1/3 right-0 w-24 h-24 bg-white/20 dark:bg-white/10 rounded-full blur-2xl" />
 
       <Link href="/log" aria-label="View Uncovered statistics" title="Game statistics" className="fixed bottom-4 left-4 z-50 rounded-full border border-white/30 bg-white/80 p-3 text-slate-700 shadow-lg backdrop-blur-md transition hover:scale-105 dark:bg-slate-800 dark:text-sky-300"><ChartNoAxesColumnIncreasing className="h-5 w-5" /></Link>
-      <div className="mt-0 mb-8 relative z-10">
+      <div className="mt-0 mb-4 relative z-10">
         <UncoveredLogo />
       </div>
 
       <div className="relative z-10 w-full max-w-md rounded-[36px] bg-white/70 dark:bg-slate-900/85 backdrop-blur-md border border-white/50 dark:border-slate-600/60 shadow-2xl p-6 md:p-8">
-        <HomeAvatarPicker file={avatarFile} onChange={setAvatarFile} disabled={isCreating || isJoining} />
-
-        <div className="mb-5 flex items-center gap-4 rounded-3xl bg-white dark:bg-slate-800 px-5 py-4 shadow-md">
-          <User className="h-6 w-6 text-emerald-400" />
-
-          <input
-            value={playerName}
-            onChange={(event) => setPlayerName(event.target.value)}
-            placeholder="Your name"
-            className="w-full bg-transparent text-lg text-slate-700 dark:text-slate-200 outline-none placeholder:text-slate-400 dark:placeholder:text-slate-500"
-          />
+        <div className="mb-5 rounded-3xl bg-white p-4 shadow-md dark:bg-slate-800">
+          <HomeAvatarPicker file={avatarFile} onChange={setAvatarFile} disabled={busy} />
+          <button type="button" disabled={busy} onClick={() => openName()}
+            className="flex w-full items-center justify-center gap-2 rounded-2xl bg-sky-50 px-3 py-3 text-lg font-black text-slate-700 dark:bg-slate-700 dark:text-slate-100">
+            <User className="h-5 w-5 shrink-0 text-emerald-500" />
+            <span className="min-w-0 break-all">{playerName || "Enter your name"}</span>
+          </button>
         </div>
 
         <button
           type="button"
-          onClick={createRoom}
+          onClick={() => void createRoom()}
           disabled={isCreating || isJoining}
           className="group w-full rounded-3xl bg-gradient-to-r from-blue-500 to-sky-400 py-5 text-2xl font-bold text-white shadow-lg transition hover:scale-[1.02] disabled:cursor-not-allowed disabled:opacity-60 disabled:hover:scale-100"
         >
@@ -311,7 +357,7 @@ export default function Home() {
           </span>
         </button>
 
-        <div className="my-6 flex items-center gap-4">
+        <div className="my-4 flex items-center gap-4">
           <div className="h-[1px] flex-1 bg-sky-200" />
           <p className="text-sm font-semibold tracking-wide text-sky-500 dark:text-sky-300">
             OR JOIN A ROOM
@@ -319,25 +365,9 @@ export default function Home() {
           <div className="h-[1px] flex-1 bg-sky-200" />
         </div>
 
-        <div className="mb-6 flex items-center gap-4 rounded-3xl bg-white dark:bg-slate-800 px-5 py-4 shadow-md">
-          <Gamepad2 className="h-6 w-6 text-violet-400" />
-
-          <input
-            value={joinCode}
-            onChange={(event) =>
-              setJoinCode(event.target.value.replace(/\D/g, ""))
-            }
-            maxLength={ROOM_CODE_LENGTH}
-            inputMode="numeric"
-            pattern="[0-9]*"
-            placeholder="Enter room code"
-            className="w-full bg-transparent text-lg text-slate-700 dark:text-slate-200 outline-none placeholder:text-slate-400 dark:placeholder:text-slate-500"
-          />
-        </div>
-
         <button
           type="button"
-          onClick={joinRoom}
+          onClick={openJoin}
           disabled={isJoining || isCreating}
           className="group w-full rounded-3xl bg-gradient-to-r from-emerald-400 to-green-400 py-5 text-2xl font-bold text-white shadow-lg transition hover:scale-[1.02] disabled:cursor-not-allowed disabled:opacity-60 disabled:hover:scale-100"
         >
@@ -350,14 +380,54 @@ export default function Home() {
           </div>
         </button>
 
-        {error && (
+        {error && !popup && (
           <p className="mt-4 text-center font-medium text-red-500">{error}</p>
         )}
 
-        <p className="mt-8 text-center text-sm font-medium text-sky-600 dark:text-sky-300">
+        <p className="mt-5 text-center text-sm font-medium text-sky-600 dark:text-sky-300">
           Let's get uncovered!
         </p>
       </div>
+      {popup && (
+        <div className="fixed inset-0 z-[100] flex items-center justify-center overflow-y-auto bg-slate-950/60 p-4 backdrop-blur-sm"
+          onClick={closePopup}>
+          <section role="dialog" aria-modal="true" aria-labelledby="home-popup-title"
+            onClick={event => event.stopPropagation()}
+            className="relative my-auto w-full max-w-sm rounded-[32px] bg-white p-6 text-center shadow-2xl dark:bg-slate-800">
+            <button type="button" onClick={closePopup} disabled={busy} aria-label="Close popup"
+              className="absolute right-3 top-3 rounded-xl bg-slate-100 p-2 text-slate-600 dark:bg-slate-700 dark:text-slate-200">
+              <X className="h-5 w-5" />
+            </button>
+            {popup === "name" ? (
+              <form onSubmit={event => { event.preventDefault(); confirmName(); }}>
+                <User className="mx-auto mb-3 h-8 w-8 text-emerald-500" />
+                <h2 id="home-popup-title" className="text-2xl font-black text-slate-800 dark:text-white">Enter your name</h2>
+                <input autoFocus value={draftName} onChange={event => setDraftName(event.target.value)}
+                  aria-label="Your name" autoComplete="nickname" placeholder="Your name"
+                  className="mt-5 w-full rounded-2xl bg-sky-50 px-3 py-4 text-center text-2xl font-black text-blue-600 outline-none focus:ring-2 focus:ring-blue-400 dark:bg-slate-700 dark:text-sky-300" />
+                <button type="submit" disabled={!draftName.trim() || busy}
+                  className="mt-5 w-full rounded-2xl bg-blue-500 py-4 text-xl font-black text-white disabled:opacity-50">Confirm</button>
+              </form>
+            ) : (
+              <form onSubmit={event => { event.preventDefault(); void joinRoom(); }}>
+                <h2 id="home-popup-title" className="mt-2 text-sm font-black uppercase tracking-wide text-sky-600 dark:text-sky-300">Enter room code</h2>
+                <div className="mt-4 rounded-3xl bg-sky-50 p-3 shadow-inner dark:bg-slate-900">
+                  <input autoFocus type="text" inputMode="numeric" pattern="[0-9]*" autoComplete="off"
+                    aria-label="Room code" value={joinCode} disabled={busy}
+                    onChange={event => { setJoinCode(event.target.value.replace(/\\D/g, "").slice(0, ROOM_CODE_LENGTH)); setError(""); }}
+                    placeholder={"–".repeat(ROOM_CODE_LENGTH)}
+                    className="w-full bg-transparent text-center text-5xl font-black tracking-widest text-blue-500 outline-none placeholder:text-blue-200 focus-visible:ring-2 focus-visible:ring-blue-400 dark:text-blue-400 dark:placeholder:text-slate-600" />
+                </div>
+                {error && <p role="alert" className="mt-3 font-bold text-red-500">{error}</p>}
+                <button type="submit" disabled={busy || joinCode.length !== ROOM_CODE_LENGTH}
+                  className="mt-5 w-full rounded-2xl bg-gradient-to-r from-emerald-400 to-green-500 py-4 text-xl font-black text-white disabled:opacity-50">
+                  {isJoining ? "Joining..." : "Join Room"}
+                </button>
+              </form>
+            )}
+          </section>
+        </div>
+      )}
     </main>
   );
 }
