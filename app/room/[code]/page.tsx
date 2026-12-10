@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
-import { Gamepad2, Users, Flame, PartyPopper, Sparkles, Ghost } from "lucide-react";
+import { Gamepad2, Users, Flame, PartyPopper, Sparkles, Ghost, X } from "lucide-react";
 import { useRoomSync } from "@/lib/use-room-sync";
 import ConnectionStatus from "@/components/ConnectionStatus";
 import { supabase } from "@/lib/supabase";
@@ -40,6 +40,7 @@ export default function RoomPage() {
   const [error, setError] = useState("");
   const [isLeaving, setIsLeaving] = useState(false);
   const leavingRef = useRef(false);
+  const quitRef = useRef<HTMLDialogElement>(null);
 
   function redirectIfRemoved(currentPlayers: Player[]) {
     if (playerId && !currentPlayers.some((player) => player.id === playerId)) {
@@ -138,34 +139,36 @@ export default function RoomPage() {
 
 
   return (
-    <main className="relative min-h-screen overflow-hidden bg-gradient-to-br from-sky-300 dark:from-slate-950 via-sky-200 dark:via-slate-900 to-cyan-100 dark:to-indigo-950 px-4 pt-4 pb-6 sm:px-6">
+    <main className="relative h-dvh overflow-hidden bg-gradient-to-br from-sky-300 dark:from-slate-950 via-sky-200 dark:via-slate-900 to-cyan-100 dark:to-indigo-950 px-3 pt-3 pb-2 sm:px-6">
       <div className="absolute left-10 top-20 h-32 w-32 rounded-full bg-white/20 dark:bg-white/10 blur-2xl" />
       <div className="absolute bottom-10 right-10 h-40 w-40 rounded-full bg-cyan-200/30 blur-3xl" />
 
-      <div className="relative z-10 mx-auto flex w-full max-w-2xl flex-col gap-6">
-        <header className="text-center">
-          <div className="rounded-3xl bg-white p-5 shadow-md dark:bg-slate-800">
+      <div className="relative z-10 mx-auto flex h-full min-h-0 w-full max-w-2xl flex-col gap-3">
+        <header className="relative shrink-0 text-center">
+          <button type="button" aria-label="Leave game" disabled={isLeaving || !roomId} onClick={() => quitRef.current?.showModal()} className="absolute left-2 top-2 z-10 rounded-xl bg-red-100 p-3 text-red-600 disabled:opacity-50 dark:bg-red-950 dark:text-red-300"><X className="h-5 w-5" /></button>
+          <div className="rounded-3xl bg-white p-3 shadow-md dark:bg-slate-800">
             <p className="text-sm font-bold uppercase tracking-wide text-sky-600 dark:text-sky-300">Room Code</p>
-            <p className="mt-1 text-5xl font-black tracking-widest text-blue-500 dark:text-blue-400">{code}</p>
+            <p className="mt-1 text-4xl font-black tracking-widest text-blue-500 dark:text-blue-400">{code}</p>
           </div>
           <ConnectionStatus {...sync} error={error} />
-          <p className="mt-3 text-lg font-semibold text-sky-700 dark:text-sky-300">Waiting Room</p>
+          <p className="mt-1 text-sm font-semibold text-sky-700 dark:text-sky-300">Waiting Room</p>
         </header>
 
-        <section className="rounded-[36px] border border-white/50 dark:border-slate-600/60 bg-white/70 dark:bg-slate-900/85 p-3 sm:p-6 shadow-2xl backdrop-blur-md">
-          <div className="rounded-3xl bg-white dark:bg-slate-800 p-3 sm:p-5 shadow-md">
-            <div className="mb-4 flex items-center justify-center gap-2 rounded-2xl bg-violet-100 px-3 py-4 text-violet-800 dark:bg-violet-950/70 dark:text-violet-200">
+        <section className="flex min-h-0 flex-1 flex-col gap-3">
+          <div className="flex min-h-0 flex-1 flex-col rounded-3xl bg-white/70 p-2 shadow-xl dark:bg-slate-900/85">
+            <div className="flex min-h-0 flex-1 flex-col rounded-2xl bg-white p-3 dark:bg-slate-800">
+            <div className="mb-2 flex shrink-0 items-center justify-center gap-2 rounded-2xl bg-violet-100 px-3 py-3 text-violet-800 dark:bg-violet-950/70 dark:text-violet-200">
                 <CurrentGameIcon className="h-6 w-6 shrink-0" />
                 <h2 className="text-xl font-black">{currentGame.name}</h2>
               </div>
-              <div className="mb-4 flex items-center gap-3">
+              <div className="mb-2 flex shrink-0 items-center gap-3">
               <Users className="h-6 w-6 text-emerald-400" />
-              <h3 className="text-xl font-black text-slate-800 dark:text-slate-100">Players Joined</h3>
+              <h3 className="text-xl font-black text-slate-800 dark:text-slate-100">Players Joined ({players.length})</h3>
             </div>
 
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid min-h-0 grid-cols-2 content-start gap-2 overflow-y-auto overscroll-contain p-1">
               {players.map((player) => (
-                <div key={player.id} className={`relative flex min-w-0 flex-col items-center rounded-2xl px-2 pb-4 pt-11 text-center ${
+                <div key={player.id} className={`relative flex min-w-0 flex-col items-center rounded-2xl px-2 pb-2 pt-8 text-center ${
                   player.id === playerId
                     ? "bg-blue-50 ring-2 ring-blue-200 dark:bg-blue-950/70 dark:ring-blue-700"
                     : "bg-sky-50 dark:bg-slate-700/60"
@@ -183,29 +186,25 @@ export default function RoomPage() {
             </div>
           </div>
 
-          <div className="mt-6 rounded-3xl bg-gradient-to-r from-blue-500 to-sky-400 p-5 text-center shadow-lg">
-            <div className="flex items-center justify-center gap-3">
-              <Gamepad2 className="h-6 w-6 text-white" />
-              <p className="text-xl font-black text-white">Waiting for the host to start...</p>
-            </div>
           </div>
-
-          <button
-            type="button"
-            onClick={leaveGame}
-            disabled={isLeaving}
-            className={`mt-4 w-full rounded-3xl py-4 text-xl font-bold text-white shadow-lg transition disabled:cursor-not-allowed ${
-              isLeaving
-                ? "scale-[1.02] bg-red-700 ring-4 ring-red-200 dark:ring-red-900"
-                : "bg-red-400 hover:scale-[1.02] hover:bg-red-500"
-            }`}
-          >
-            {isLeaving ? "Leaving..." : "Leave Game"}
-          </button>
-
-          {error && <p className="mt-4 text-center font-medium text-red-500">{error}</p>}
+          <div className="shrink-0 rounded-2xl bg-white/80 p-2 dark:bg-slate-900/85">
+            <div className="flex items-center justify-center gap-3 rounded-2xl bg-gradient-to-r from-blue-500 to-sky-400 px-3 py-3 text-center shadow-lg">
+              <Gamepad2 className="h-6 w-6 shrink-0 text-white" />
+              <p className="text-lg font-black text-white">Waiting for the host to start...</p>
+            </div>
+            {error && <p role="alert" className="mt-1 text-center text-sm text-red-600 dark:text-red-300">{error}</p>}
+          </div>
         </section>
       </div>
+      <dialog ref={quitRef} aria-labelledby="leave-title" className="fixed inset-0 m-auto max-h-[85dvh] w-[calc(100%-2rem)] max-w-sm overflow-y-auto rounded-3xl bg-white p-6 text-center text-slate-800 shadow-2xl backdrop:bg-black/60 dark:bg-slate-800 dark:text-slate-100" onCancel={event => { if (isLeaving) event.preventDefault(); }}>
+        <h2 id="leave-title" className="text-xl font-black">Are you sure you want to quit this game?</h2>
+        <p className="mt-2 text-sm">You will leave the room and lose your collected trophies. Everyone else can keep playing.</p>
+        <div className="mt-5 grid grid-cols-2 gap-3">
+          <button type="button" disabled={isLeaving} onClick={() => quitRef.current?.close()} className="rounded-xl bg-slate-100 p-3 font-bold dark:bg-slate-700">No</button>
+          <button type="button" disabled={isLeaving} onClick={() => void leaveGame()} className="rounded-xl bg-red-500 p-3 font-bold text-white disabled:opacity-50">{isLeaving ? "Leaving..." : "Yes"}</button>
+        </div>
+        {error && <p role="alert" className="mt-3 text-sm text-red-600 dark:text-red-300">{error}</p>}
+      </dialog>
     </main>
   );
 }
