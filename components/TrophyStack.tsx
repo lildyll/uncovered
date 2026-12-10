@@ -26,7 +26,7 @@ export default function TrophyStack({ trophies, players, avatarUrls, isHost, bus
    document.addEventListener("visibilitychange", onFocus);
    return () => { timers.forEach(window.clearTimeout); document.removeEventListener("visibilitychange", onFocus); };
  }, [trophyKey, reduced]);
- return <div className="mt-6">
+ return <div className="mt-2">
    <div className="mb-5 flex items-center justify-center gap-2 text-2xl font-black text-slate-800 dark:text-slate-100"><Trophy className="text-amber-500"/>Trophies!</div>
    <p className="mb-6 font-semibold text-slate-500 dark:text-slate-300">The room has spoken.</p>
    <div className="flex flex-col gap-3" aria-live="polite">

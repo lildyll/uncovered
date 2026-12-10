@@ -515,7 +515,7 @@ export default function SpicyGamePage() {
       <div className="absolute bottom-10 right-10 h-40 w-40 rounded-full bg-cyan-200/30 blur-3xl" />
 
       {room && <HostMenu roomId={room.id} game="spicy" isHost={isHost} />}
-        {room.game_phase !== "finished" && (
+        {room.game_phase !== "finished" && !room.trophy_phase && (
           <p className="mb-2 shrink-0 text-sm font-bold text-sky-800 dark:text-sky-200">
             Round {room.current_round} / {totalRounds}
           </p>
@@ -523,12 +523,14 @@ export default function SpicyGamePage() {
       <style>{`@keyframes unanimousWave {0%, 30%, 100% {transform:translateY(0)} 13% {transform:translateY(-4px)}} .unanimous-digit {animation:unanimousWave 1.8s ease-in-out infinite} .unanimous-glow {text-shadow:0 0 12px rgba(245,158,11,.65)} @media(prefers-reduced-motion:reduce){.unanimous-digit{animation:none}}`}</style>
       <section className="relative z-10 flex min-h-0 w-full max-w-2xl flex-1 flex-col rounded-3xl border border-white/50 dark:border-slate-600/60 bg-white/70 dark:bg-slate-900/85 p-3 text-center shadow-2xl sm:p-5">
         <ConnectionStatus {...sync} error={error} />
+        {!room.trophy_phase && (
         <div className="flex shrink-0 items-center justify-center gap-2">
           <Flame className="h-7 w-7 text-red-400" />
           <p className="text-sm font-black uppercase tracking-widest text-sky-600 dark:text-sky-300">
             Spicy
           </p>
         </div>
+        )}
 
 
 

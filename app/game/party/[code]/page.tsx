@@ -3,7 +3,6 @@
 import {
   useCallback,
   useEffect,
-  useRef,
   useMemo,
   useState,
 } from "react";
@@ -182,8 +181,8 @@ export default function PartyGamePage() {
   const [error, setError] =
     useState("");
 
-  const [revealedRankingCount, setRevealedRankingCount] =
-    useState(0);
+  const [rankingDataKey, setRankingDataKey] = useState("");
+  const [reveal, setReveal] = useState({ key: "", count: 0 });
 
   // Keep the stored slider values numeric; only change their labels.
   const isShotsQuestion = /\bshots\b/i.test(room?.current_question || "");
@@ -448,6 +447,7 @@ export default function PartyGamePage() {
             return a.name.localeCompare(b.name);
           });
 
+        setRankingDataKey(`${currentRoom.id}:${currentRoom.current_round}:${currentRoom.current_question}`);
         setRankingResults(finalRanking);
         setRankingReveals(reveals);
       }
@@ -485,6 +485,8 @@ export default function PartyGamePage() {
         nextRoom.game_phase === "question"
       ) {
         setIsAdvancing(false);
+        setRankingDataKey("");
+        setReveal({ key: "", count: 0 });
         setBinaryResults([]);
         setShotVotes([]);
         setRankingResults([]);
@@ -682,41 +684,20 @@ export default function PartyGamePage() {
     checkIfEveryoneAnswered,
   ]);
 
-  // Run the podium reveal only once for each results round.
-  // Room recovery can reload results without starting the animation over.
-  const podiumRevealKey = useRef("");
+  const rankingRoundKey = room?.game_phase === "results" && !room.trophy_phase && room.current_question_type === "most_likely"
+    ? `${room.id}:${room.current_round}:${room.current_question}` : "";
+  const rankingReady = Boolean(rankingRoundKey && rankingDataKey === rankingRoundKey && rankingResults.length);
+  const revealedRankingCount = rankingReady && reveal.key === rankingRoundKey ? reveal.count : 0;
 
   useEffect(() => {
-    if (
-      room?.game_phase !== "results" ||
-      room.current_question_type !== "most_likely" ||
-      rankingResults.length === 0
-    ) {
-      return;
-    }
-
-    const revealKey = `${room.id}:${room.current_round}:${room.current_question}`;
-    if (podiumRevealKey.current === revealKey) return;
-    podiumRevealKey.current = revealKey;
-    setRevealedRankingCount(0);
-
+    if (!rankingReady) return;
     const timers = Array.from({ length: rankingResults.length }, (_, index) =>
       window.setTimeout(() => {
-        setRevealedRankingCount(index + 1);
+        setReveal(previous => ({ key: rankingRoundKey, count: Math.max(previous.key === rankingRoundKey ? previous.count : 0, index + 1) }));
       }, 700 + index * 900)
     );
-
-    return () => {
-      timers.forEach(window.clearTimeout);
-    };
-  }, [
-    room?.id,
-    room?.game_phase,
-    room?.current_question_type,
-    room?.current_round,
-    room?.current_question,
-    rankingResults.length,
-  ]);
+    return () => timers.forEach(window.clearTimeout);
+  }, [rankingReady, rankingRoundKey, rankingResults.length]);
 
   async function submitAnswer(
     answer: string
@@ -890,7 +871,7 @@ export default function PartyGamePage() {
 
   const rankingRevealComplete =
     room?.current_question_type !== "most_likely" ||
-    revealedRankingCount >= rankingResults.length;
+    (rankingReady && revealedRankingCount >= rankingResults.length);
 
   if (!room) {
     return (
@@ -911,7 +892,7 @@ export default function PartyGamePage() {
       {room && <HostMenu roomId={room.id} game="party" isHost={isHost} />}
       <style>{`@keyframes podiumRise {0%{transform:scaleY(0)}75%{transform:scaleY(1.06)}100%{transform:scaleY(1)}} @keyframes podiumPlayer {0%{opacity:0;transform:translateY(10px)}100%{opacity:1;transform:translateY(0)}} .podium-rise{transform-origin:bottom;animation:podiumRise 340ms cubic-bezier(.2,.8,.25,1) both} .podium-player{animation:podiumPlayer 240ms ease-out 340ms both} @media(prefers-reduced-motion:reduce){.podium-rise,.podium-player{animation:none!important}} @keyframes partyWinnerImpact {0%{transform:scale(.92);filter:brightness(1.2)}65%{transform:scale(1.045)}100%{transform:scale(1.03)}} .party-winner-impact{animation:partyWinnerImpact 480ms ease-out both}@media(prefers-reduced-motion:reduce){.party-winner-impact{animation:none}}`}</style>
         {room.game_phase !==
-          "finished" && (
+          "finished" && !room.trophy_phase && (
           <p className="mb-2 shrink-0 text-sm font-bold text-sky-800 dark:text-sky-200">
             Round {room.current_round} /{" "}
             {totalRounds}
@@ -921,6 +902,7 @@ export default function PartyGamePage() {
       <style>{`.shot-slider::-webkit-slider-runnable-track{height:14px;border-radius:999px;background:#f9a8d4}.shot-slider::-webkit-slider-thumb{appearance:none;width:36px;height:36px;margin-top:-11px;border-radius:50%;background:#f43f5e;border:3px solid white;box-shadow:0 2px 6px #0003}.shot-slider::-moz-range-track{height:14px;border-radius:999px;background:#f9a8d4}.shot-slider::-moz-range-thumb{width:30px;height:30px;border-radius:50%;background:#f43f5e;border:3px solid white}.shot-slider:disabled{opacity:.6;cursor:default}`}</style>
       <section className="relative z-10 flex min-h-0 w-full max-w-2xl flex-1 flex-col rounded-3xl border border-white/50 dark:border-slate-600/60 bg-white/70 dark:bg-slate-900/85 p-3 text-center shadow-2xl sm:p-5">
         <ConnectionStatus {...sync} error={error} />
+        {!room.trophy_phase && (
         <div className="flex shrink-0 items-center justify-center gap-2">
           {room.current_question_type ===
           "how_many_shots" ? (
@@ -939,6 +921,7 @@ export default function PartyGamePage() {
             {modeLabel}
           </p>
         </div>
+        )}
 
 
 
@@ -1190,16 +1173,16 @@ export default function PartyGamePage() {
             {room.current_question_type ===
               "most_likely" && (
               <div className="mt-3">
-                {revealedRanking.some(r => rankingResults.findIndex(p => p.playerId === r.playerId) < 3) && (
+                {rankingReady && (
                   <div className="mb-3 grid grid-cols-3 items-end gap-2 pt-8">
                     {[2, 1, 3].map(place => {
                       const result = rankingResults[place - 1];
                       const visible = result && revealedRanking.some(r => r.playerId === result.playerId);
-                      if (!visible) return <div key={place} />;
+                      if (!result) return <div key={place} />;
                       return (
-                        <div key={place} className="relative min-w-0">
-                          {place === 1 && <CelebrationBurst kind="stars" triggerKey={`${room.id}:${room.current_round}:${result.playerId}:winner`} />}
-                          <div className="podium-player">
+                        <div key={place} aria-hidden={!visible} className={`relative min-w-0 ${visible ? "" : "invisible"}`}>
+                          {visible && place === 1 && <CelebrationBurst kind="stars" triggerKey={`${room.id}:${room.current_round}:${result.playerId}:winner`} />}
+                          <div className={visible ? "podium-player" : ""}>
                           <div className="relative mx-auto flex w-fit justify-center">
                             {place === 1 && <Crown className="absolute -top-7 left-1/2 h-8 w-8 -translate-x-1/2 -rotate-12 fill-amber-400 text-amber-700" />}
                             <PlayerAvatar name={result.name} src={avatarUrls[result.playerId]} size="md" />
@@ -1207,7 +1190,7 @@ export default function PartyGamePage() {
                           <p className="mt-1 break-words text-sm font-black text-slate-800 dark:text-slate-100">{result.name}</p>
                           <p className="mb-1 text-xs font-bold text-slate-600 dark:text-slate-300">Avg. #{result.averagePlacement.toFixed(1)}</p>
                           </div>
-                          <div className={`podium-rise flex items-start justify-center rounded-t-xl pt-3 text-2xl font-black text-slate-900 shadow-md ${place === 1 ? "h-28 bg-gradient-to-b from-yellow-300 to-amber-500" : place === 2 ? "h-20 bg-gradient-to-b from-slate-200 to-slate-400" : "h-14 bg-gradient-to-b from-orange-200 to-orange-400"}`}>
+                          <div className={`${visible ? "podium-rise" : ""} flex items-start justify-center rounded-t-xl pt-3 text-2xl font-black text-slate-900 shadow-md ${place === 1 ? "h-28 bg-gradient-to-b from-yellow-300 to-amber-500" : place === 2 ? "h-20 bg-gradient-to-b from-slate-200 to-slate-400" : "h-14 bg-gradient-to-b from-orange-200 to-orange-400"}`}>
                             #{place}
                           </div>
                         </div>
@@ -1216,7 +1199,7 @@ export default function PartyGamePage() {
                   </div>
                 )}
                 <div className="space-y-2">
-                  {revealedRanking.filter(result => rankingResults.findIndex(p => p.playerId === result.playerId) >= 3).map((result) => {
+                  { (rankingReady ? rankingResults.slice(3) : []).map((result) => {
                     const originalPlacement =
                       rankingResults.findIndex(
                         (item) =>
@@ -1230,7 +1213,8 @@ export default function PartyGamePage() {
                     return (
                       <div
                         key={result.playerId}
-                        className={`relative isolate rounded-3xl p-3 shadow-lg transition-all duration-500 ${isWinner ? "party-winner-impact " : ""}${
+                        aria-hidden={!revealedRanking.some(r => r.playerId === result.playerId)}
+                        className={`${revealedRanking.some(r => r.playerId === result.playerId) ? "" : "invisible"} relative isolate rounded-3xl p-3 shadow-lg transition-all duration-500 ${isWinner ? "party-winner-impact " : ""}${
                           isWinner
                             ? "scale-[1.03] bg-gradient-to-r from-yellow-300 to-amber-400"
                             : isSecond
