@@ -133,6 +133,24 @@ export default function Home() {
   const [afterName, setAfterName] = useState<"create" | "join" | null>(null);
   const busy = isCreating || isJoining;
 
+  function resetViewport() {
+    // Dismiss the mobile keyboard.
+    if (document.activeElement instanceof HTMLElement) {
+      document.activeElement.blur();
+    }
+
+    window.scrollTo(0, 0);
+
+    // Allow Safari time to finish closing the keyboard.
+    window.setTimeout(() => {
+      window.scrollTo(0, 0);
+    }, 100);
+
+    window.setTimeout(() => {
+      window.scrollTo(0, 0);
+    }, 350);
+  }
+
   function openName(next: "create" | "join" | null = null) {
     setDraftName(playerName);
     setAfterName(next);
@@ -149,6 +167,7 @@ export default function Home() {
 
   function closePopup() {
     if (busy) return;
+    resetViewport();
     setPopup(null);
     setAfterName(null);
     setError("");
@@ -158,6 +177,7 @@ export default function Home() {
     if (!popup) return;
     function onKey(event: KeyboardEvent) {
       if (event.key === "Escape" && !busy) {
+        resetViewport();
         setPopup(null);
         setAfterName(null);
         setError("");
@@ -171,6 +191,9 @@ export default function Home() {
     const name = draftName.trim();
     if (!name) return;
     setPlayerName(name);
+    if (afterName !== "join") {
+      resetViewport();
+    }
     setError("");
     setPopup(afterName === "join" ? "code" : null);
     if (afterName === "join") setJoinCode("");
@@ -183,8 +206,8 @@ export default function Home() {
 
     setError("");
 
-    if (!playerName) {
-      setError("Enter your name first.");
+    if (!name.trim()) {
+      openName("create");
       return;
     }
 
@@ -266,6 +289,7 @@ export default function Home() {
       return;
     }
 
+    resetViewport();
     setIsJoining(true);
 
     try {
@@ -323,7 +347,7 @@ export default function Home() {
   }
 
   return (
-    <main className="min-h-screen overflow-hidden bg-gradient-to-br from-sky-300 dark:from-slate-950 via-sky-200 dark:via-slate-900 to-cyan-100 dark:to-indigo-950 flex flex-col items-center px-6 pt-2 pb-6 relative">
+    <main className="min-h-dvh overflow-hidden bg-gradient-to-br from-sky-300 dark:from-slate-950 via-sky-200 dark:via-slate-900 to-cyan-100 dark:to-indigo-950 flex flex-col items-center px-6 pt-2 pb-6 relative">
       <div className="absolute top-20 left-10 w-32 h-32 bg-white/20 dark:bg-white/10 rounded-full blur-2xl" />
       <div className="absolute bottom-10 right-10 w-40 h-40 bg-cyan-200/30 rounded-full blur-3xl" />
       <div className="absolute top-1/3 right-0 w-24 h-24 bg-white/20 dark:bg-white/10 rounded-full blur-2xl" />
