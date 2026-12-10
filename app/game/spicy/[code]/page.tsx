@@ -13,6 +13,7 @@ import { supabase } from "@/lib/supabase";
 import HostMenu from "@/components/HostMenu";
 import TrophyStack from "@/components/TrophyStack";
 import { calculateGameTrophies } from "@/lib/game-trophies";
+import CelebrationBurst from "@/components/CelebrationBurst";
 import ResultCelebration from "@/components/ResultCelebration";
 import PlayerAvatar from "@/components/PlayerAvatar";
 import { useRoomAvatarUrls } from "@/lib/use-room-avatar-urls";
@@ -32,10 +33,12 @@ function AnimatedPercentage({
   percent,
   delay = 150,
   unanimous = false,
+  burstKey = "",
 }: {
   percent: number;
   delay?: number;
   unanimous?: boolean;
+  burstKey?: string;
 }) {
   const [displayPercent, setDisplayPercent] = useState(0);
 
@@ -74,7 +77,8 @@ function AnimatedPercentage({
 
   return (
     <>
-      <p className="text-2xl font-black text-blue-500" aria-label={`${displayPercent}%`}>
+      {unanimous && displayPercent === 100 && burstKey && <CelebrationBurst kind="confetti" triggerKey={burstKey} />}
+      <p className="relative z-10 text-2xl font-black text-blue-500" aria-label={`${displayPercent}%`}>
         {unanimous && displayPercent === 100 ? (
           <span className="unanimous-glow text-amber-600 dark:text-amber-300" aria-hidden="true">
             {"100%".split("").map((digit, i) => <span key={i} className="unanimous-digit inline-block" style={{ animationDelay: `${i * 110}ms` }}>{digit}</span>)}
@@ -426,7 +430,7 @@ export default function SpicyGamePage() {
           .update({
             game_started: false,
             game_phase: "lobby",
-            selected_game: null,
+
             current_round: 0,
             current_question: null,
             current_question_type: null,
@@ -506,7 +510,7 @@ export default function SpicyGamePage() {
   }
 
   return (
-    <main className="relative flex h-dvh min-h-0 flex-col items-center overflow-hidden bg-gradient-to-br from-sky-300 dark:from-slate-950 via-sky-200 dark:via-slate-900 to-cyan-100 dark:to-indigo-950 px-3 pt-16 pb-[max(4.5rem,env(safe-area-inset-bottom))] sm:px-6">
+    <main className="relative flex h-dvh min-h-0 flex-col items-center overflow-hidden bg-gradient-to-br from-sky-300 dark:from-slate-950 via-sky-200 dark:via-slate-900 to-cyan-100 dark:to-indigo-950 px-3 pt-16 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:px-6">
       <div className="absolute left-10 top-20 h-32 w-32 rounded-full bg-white/20 dark:bg-white/10 blur-2xl" />
       <div className="absolute bottom-10 right-10 h-40 w-40 rounded-full bg-cyan-200/30 blur-3xl" />
 
@@ -516,7 +520,7 @@ export default function SpicyGamePage() {
             Round {room.current_round} / {totalRounds}
           </p>
         )}
-      <style>{`@keyframes unanimousWave {0%, 18%, 100% {transform:translateY(0)} 8% {transform:translateY(-4px)}} .unanimous-digit {animation:unanimousWave 3s ease-in-out infinite} .unanimous-glow {text-shadow:0 0 12px rgba(245,158,11,.65)} @media(prefers-reduced-motion:reduce){.unanimous-digit{animation:none}}`}</style>
+      <style>{`@keyframes unanimousWave {0%, 30%, 100% {transform:translateY(0)} 13% {transform:translateY(-4px)}} .unanimous-digit {animation:unanimousWave 1.8s ease-in-out infinite} .unanimous-glow {text-shadow:0 0 12px rgba(245,158,11,.65)} @media(prefers-reduced-motion:reduce){.unanimous-digit{animation:none}}`}</style>
       <section className="relative z-10 flex min-h-0 w-full max-w-2xl flex-1 flex-col rounded-3xl border border-white/50 dark:border-slate-600/60 bg-white/70 dark:bg-slate-900/85 p-3 text-center shadow-2xl sm:p-5">
         <ConnectionStatus {...sync} error={error} />
         <div className="flex shrink-0 items-center justify-center gap-2">
@@ -528,7 +532,7 @@ export default function SpicyGamePage() {
 
 
 
-        <div key={`${room.id}:${room.current_round}:${room.game_phase}:${Boolean(room.trophy_phase)}`} className={`min-h-0 flex-1 overflow-y-auto overscroll-contain px-2 pb-3 ${room.game_phase === "question" ? "flex flex-col" : ""}`}>
+        <div key={`${room.id}:${room.current_round}:${room.game_phase}:${Boolean(room.trophy_phase)}`} className={`min-h-0 flex-1 overflow-y-auto overscroll-contain px-2 pb-3 ${room.game_phase === "question" || (room.game_phase === "results" && !room.trophy_phase) ? "flex flex-col" : ""}`}>
         {room.game_phase === "question" && (
           <>
             <h1 className="mt-3 text-2xl font-black leading-tight text-slate-800 dark:text-slate-100 md:text-4xl">
@@ -596,11 +600,11 @@ export default function SpicyGamePage() {
               {room.current_question}
             </h1>
 
-            <div className="mt-3 space-y-2">
+            <div className="mt-3 grid flex-1 auto-rows-fr gap-3">
               {results.map((result, index) => (
                 <div
                   key={result.answer}
-                  className="rounded-3xl bg-white dark:bg-slate-800 p-3 shadow-md"
+                  className={`relative isolate flex min-h-28 flex-col justify-center rounded-3xl p-4 shadow-md transition-colors ${result.count > 0 && results.every(r => r === result || r.count < result.count) ? "bg-emerald-50 ring-2 ring-inset ring-emerald-400 dark:bg-emerald-950/50 dark:ring-emerald-500" : "bg-white dark:bg-slate-800"}`}
                 >
                   <div className="mb-2 flex items-start justify-between gap-4">
                     <p className="min-w-0 flex-1 break-words text-left text-lg font-black text-slate-800 dark:text-slate-100 md:text-2xl">
@@ -610,7 +614,8 @@ export default function SpicyGamePage() {
                     <div className="w-20 shrink-0 sm:w-28">
                       <AnimatedPercentage
                         percent={result.percent}
-                            unanimous={result.count >= 2 && results.every(r => r.answer === result.answer || r.count === 0)}
+                            unanimous={result.percent === 100 && result.count >= 2 && results.every(r => r === result || r.count === 0)}
+                            burstKey={`${room.id}:${room.current_round}:${room.current_question}:${index}:unanimous`}
                         delay={200 + index * 150}
                       />
                     </div>
@@ -676,7 +681,7 @@ export default function SpicyGamePage() {
         )}
 
         </div>
-        <footer className="shrink-0 border-t border-sky-200/60 pt-2 dark:border-slate-700">
+        <footer className="shrink-0 border-t border-sky-200/60 pt-2 pr-14 dark:border-slate-700">
 
           {room.game_phase === "question" && (
             <>

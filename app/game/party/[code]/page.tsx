@@ -71,11 +71,13 @@ function AnimatedPercentage({
   percent,
   delay = 150,
   unanimous = false,
+  burstKey = "",
   barClassName = "bg-gradient-to-r from-violet-400 to-purple-500",
 }: {
   percent: number;
   delay?: number;
   unanimous?: boolean;
+  burstKey?: string;
   barClassName?: string;
 }) {
   const [displayPercent, setDisplayPercent] = useState(0);
@@ -115,7 +117,8 @@ function AnimatedPercentage({
 
   return (
     <>
-      <p className="text-2xl font-black text-blue-500" aria-label={`${displayPercent}%`}>
+      {unanimous && displayPercent === 100 && burstKey && <CelebrationBurst kind="confetti" triggerKey={burstKey} />}
+      <p className="relative z-10 text-2xl font-black text-blue-500" aria-label={`${displayPercent}%`}>
         {unanimous && displayPercent === 100 ? (
           <span className="unanimous-glow text-amber-600 dark:text-amber-300" aria-hidden="true">
             {"100%".split("").map((digit, i) => <span key={i} className="unanimous-digit inline-block" style={{ animationDelay: `${i * 110}ms` }}>{digit}</span>)}
@@ -796,7 +799,7 @@ export default function PartyGamePage() {
           .update({
             game_started: false,
             game_phase: "lobby",
-            selected_game: null,
+
             current_round: 0,
             current_question: null,
             current_question_type: null,
@@ -901,12 +904,12 @@ export default function PartyGamePage() {
   }
 
   return (
-    <main className="relative flex h-dvh min-h-0 flex-col items-center overflow-hidden bg-gradient-to-br from-sky-300 dark:from-slate-950 via-sky-200 dark:via-slate-900 to-cyan-100 dark:to-indigo-950 px-3 pt-16 pb-[max(4.5rem,env(safe-area-inset-bottom))] sm:px-6">
+    <main className="relative flex h-dvh min-h-0 flex-col items-center overflow-hidden bg-gradient-to-br from-sky-300 dark:from-slate-950 via-sky-200 dark:via-slate-900 to-cyan-100 dark:to-indigo-950 px-3 pt-16 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:px-6">
       <div className="absolute left-10 top-20 h-32 w-32 rounded-full bg-white/20 dark:bg-white/10 blur-2xl" />
       <div className="absolute bottom-10 right-10 h-40 w-40 rounded-full bg-cyan-200/30 blur-3xl" />
 
       {room && <HostMenu roomId={room.id} game="party" isHost={isHost} />}
-      <style>{`@keyframes partyWinnerImpact {0%{transform:scale(.92);filter:brightness(1.2)}65%{transform:scale(1.045)}100%{transform:scale(1.03)}} .party-winner-impact{animation:partyWinnerImpact 480ms ease-out both}@media(prefers-reduced-motion:reduce){.party-winner-impact{animation:none}}`}</style>
+      <style>{`@keyframes podiumRise {0%{transform:scaleY(0)}75%{transform:scaleY(1.06)}100%{transform:scaleY(1)}} @keyframes podiumPlayer {0%{opacity:0;transform:translateY(10px)}100%{opacity:1;transform:translateY(0)}} .podium-rise{transform-origin:bottom;animation:podiumRise 340ms cubic-bezier(.2,.8,.25,1) both} .podium-player{animation:podiumPlayer 240ms ease-out 340ms both} @media(prefers-reduced-motion:reduce){.podium-rise,.podium-player{animation:none!important}} @keyframes partyWinnerImpact {0%{transform:scale(.92);filter:brightness(1.2)}65%{transform:scale(1.045)}100%{transform:scale(1.03)}} .party-winner-impact{animation:partyWinnerImpact 480ms ease-out both}@media(prefers-reduced-motion:reduce){.party-winner-impact{animation:none}}`}</style>
         {room.game_phase !==
           "finished" && (
           <p className="mb-2 shrink-0 text-sm font-bold text-sky-800 dark:text-sky-200">
@@ -914,7 +917,7 @@ export default function PartyGamePage() {
             {totalRounds}
           </p>
         )}
-      <style>{`@keyframes unanimousWave {0%, 18%, 100% {transform:translateY(0)} 8% {transform:translateY(-4px)}} .unanimous-digit {animation:unanimousWave 3s ease-in-out infinite} .unanimous-glow {text-shadow:0 0 12px rgba(245,158,11,.65)} @media(prefers-reduced-motion:reduce){.unanimous-digit{animation:none}}`}</style>
+      <style>{`@keyframes unanimousWave {0%, 30%, 100% {transform:translateY(0)} 13% {transform:translateY(-4px)}} .unanimous-digit {animation:unanimousWave 1.8s ease-in-out infinite} .unanimous-glow {text-shadow:0 0 12px rgba(245,158,11,.65)} @media(prefers-reduced-motion:reduce){.unanimous-digit{animation:none}}`}</style>
       <style>{`.shot-slider::-webkit-slider-runnable-track{height:14px;border-radius:999px;background:#f9a8d4}.shot-slider::-webkit-slider-thumb{appearance:none;width:36px;height:36px;margin-top:-11px;border-radius:50%;background:#f43f5e;border:3px solid white;box-shadow:0 2px 6px #0003}.shot-slider::-moz-range-track{height:14px;border-radius:999px;background:#f9a8d4}.shot-slider::-moz-range-thumb{width:30px;height:30px;border-radius:50%;background:#f43f5e;border:3px solid white}.shot-slider:disabled{opacity:.6;cursor:default}`}</style>
       <section className="relative z-10 flex min-h-0 w-full max-w-2xl flex-1 flex-col rounded-3xl border border-white/50 dark:border-slate-600/60 bg-white/70 dark:bg-slate-900/85 p-3 text-center shadow-2xl sm:p-5">
         <ConnectionStatus {...sync} error={error} />
@@ -939,7 +942,7 @@ export default function PartyGamePage() {
 
 
 
-        <div key={`${room.id}:${room.current_round}:${room.game_phase}:${Boolean(room.trophy_phase)}`} className={`min-h-0 flex-1 overflow-y-auto overscroll-contain px-2 pb-3 ${room.game_phase === "question" ? "flex flex-col" : ""}`}>
+        <div key={`${room.id}:${room.current_round}:${room.game_phase}:${Boolean(room.trophy_phase)}`} className={`min-h-0 flex-1 overflow-y-auto overscroll-contain px-2 pb-3 ${room.game_phase === "question" || (room.game_phase === "results" && !room.trophy_phase) ? "flex flex-col" : ""}`}>
         {room.game_phase ===
           "question" && (
           <>
@@ -1089,12 +1092,12 @@ export default function PartyGamePage() {
                 "never_have_i_ever" ||
               room.current_question_type === "yes_no" ||
               room.current_question_type === "player_choice") && (
-              <div className="mt-3 space-y-2">
+              <div className="mt-3 grid flex-1 auto-rows-fr gap-3">
                 {binaryResults.map(
                   (result, index) => (
                     <div
                       key={result.answer}
-                      className="rounded-3xl bg-white dark:bg-slate-800 p-3 shadow-md"
+                      className={`relative isolate flex min-h-28 flex-col justify-center rounded-3xl p-4 shadow-md transition-colors ${result.count > 0 && binaryResults.every(r => r === result || r.count < result.count) ? "bg-emerald-50 ring-2 ring-inset ring-emerald-400 dark:bg-emerald-950/50 dark:ring-emerald-500" : "bg-white dark:bg-slate-800"}`}
                     >
                       <div className="mb-2 flex items-start justify-between gap-4">
                         <p className="min-w-0 flex-1 break-words text-left text-lg font-black text-slate-800 dark:text-slate-100 md:text-2xl">
@@ -1104,7 +1107,8 @@ export default function PartyGamePage() {
                         <div className="w-20 shrink-0 sm:w-28">
                           <AnimatedPercentage
                             percent={result.percent}
-                            unanimous={result.count >= 2 && binaryResults.every(r => r.answer === result.answer || r.count === 0)}
+                            unanimous={result.percent === 100 && result.count >= 2 && binaryResults.every(r => r === result || r.count === 0)}
+                            burstKey={`${room.id}:${room.current_round}:${room.current_question}:${index}:unanimous`}
                             delay={200 + index * 150}
                             barClassName={
                               index === 0
@@ -1145,8 +1149,8 @@ export default function PartyGamePage() {
 
             {room.current_question_type ===
               "how_many_shots" && (
-              <div className="mt-3">
-                <div className="rounded-3xl bg-white dark:bg-slate-800 p-3 shadow-md">
+              <div className="mt-3 flex flex-1 flex-col gap-2">
+                <div className="flex flex-1 min-h-32 flex-col justify-center rounded-3xl bg-white dark:bg-slate-800 p-3 shadow-md">
                   <p className="text-sm font-black uppercase tracking-wide text-slate-400 dark:text-slate-400">
                     Average
                   </p>
@@ -1195,13 +1199,15 @@ export default function PartyGamePage() {
                       return (
                         <div key={place} className="relative min-w-0">
                           {place === 1 && <CelebrationBurst kind="stars" triggerKey={`${room.id}:${room.current_round}:${result.playerId}:winner`} />}
+                          <div className="podium-player">
                           <div className="relative mx-auto flex w-fit justify-center">
                             {place === 1 && <Crown className="absolute -top-7 left-1/2 h-8 w-8 -translate-x-1/2 -rotate-12 fill-amber-400 text-amber-700" />}
                             <PlayerAvatar name={result.name} src={avatarUrls[result.playerId]} size="md" />
                           </div>
                           <p className="mt-1 break-words text-sm font-black text-slate-800 dark:text-slate-100">{result.name}</p>
                           <p className="mb-1 text-xs font-bold text-slate-600 dark:text-slate-300">Avg. #{result.averagePlacement.toFixed(1)}</p>
-                          <div className={`flex items-start justify-center rounded-t-xl pt-3 text-2xl font-black text-slate-900 shadow-md ${place === 1 ? "h-28 bg-gradient-to-b from-yellow-300 to-amber-500" : place === 2 ? "h-20 bg-gradient-to-b from-slate-200 to-slate-400" : "h-14 bg-gradient-to-b from-orange-200 to-orange-400"}`}>
+                          </div>
+                          <div className={`podium-rise flex items-start justify-center rounded-t-xl pt-3 text-2xl font-black text-slate-900 shadow-md ${place === 1 ? "h-28 bg-gradient-to-b from-yellow-300 to-amber-500" : place === 2 ? "h-20 bg-gradient-to-b from-slate-200 to-slate-400" : "h-14 bg-gradient-to-b from-orange-200 to-orange-400"}`}>
                             #{place}
                           </div>
                         </div>
@@ -1346,7 +1352,7 @@ export default function PartyGamePage() {
         )}
 
         </div>
-        <footer className="shrink-0 border-t border-sky-200/60 pt-2 dark:border-slate-700">
+        <footer className="shrink-0 border-t border-sky-200/60 pt-2 pr-14 dark:border-slate-700">
 
           {room.game_phase === "question" && room.current_question_type === "how_many_shots" && !selectedAnswer && (
                 <button

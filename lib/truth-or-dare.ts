@@ -76,7 +76,7 @@ export async function clearTruthOrDareRoom(roomId: string) {
     .update({
       game_started: false,
       game_phase: "lobby",
-      selected_game: null,
+
       current_round: 0,
       current_question: null,
       current_question_type: null,

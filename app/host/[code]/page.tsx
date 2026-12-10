@@ -90,11 +90,12 @@ export default function HostPage() {
   const [roomId, setRoomId] = useState("");
   const [players, setPlayers] = useState<Player[]>([]);
   const avatarUrls = useRoomAvatarUrls(roomId, players);
-  const aftershock = true;
+  const [aftershock, setAftershock] = useState(true);
   const [totalRounds, setTotalRounds] = useState(20);
-  const frequency: UncoveredFrequency = "normal";
-  const anonymousOnly = false;
+  const [frequency, setFrequency] = useState<UncoveredFrequency>("normal");
+  const [anonymousOnly, setAnonymousOnly] = useState(false);
   const [selectedGame, setSelectedGame] = useState<AvailableGame>("spicy");
+  const restoredRoomRef = useRef("");
   const pickerRef = useRef<HTMLDialogElement>(null);
   const quitRef = useRef<HTMLDialogElement>(null);
   const [isSelecting, setIsSelecting] = useState(false);
@@ -173,6 +174,16 @@ export default function HostPage() {
     setRoomId(snapshot.id);
     setPlayers(currentPlayers);
     setError("");
+    // Restore saved preferences once per room, not on every realtime update.
+    if (!snapshot.game_started && restoredRoomRef.current !== snapshot.id) {
+      restoredRoomRef.current = snapshot.id;
+      const savedRounds = snapshot.game_total_rounds;
+      setTotalRounds(typeof savedRounds === "number" && [5, 10, 15, 20].includes(savedRounds) ? savedRounds : 20);
+      const savedFrequency = snapshot.game_uncovered_frequency;
+      setFrequency(savedFrequency === "low" || savedFrequency === "chaos" ? savedFrequency : "normal");
+      setAnonymousOnly(snapshot.game_anonymous_only ?? false);
+      setAftershock(snapshot.paranoia_aftershock_enabled ?? true);
+    }
     const game = snapshot.selected_game as AvailableGame | null;
     if (!snapshot.game_started) setSelectedGame(games.some(entry => entry.id === game) && game ? game : "spicy");
     if (snapshot.game_started && game && ["spicy", "party", "truth_or_dare", "fool_me_once", "paranoia"].includes(game)) {
