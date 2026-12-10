@@ -5,7 +5,7 @@ import Link from "next/link";
 import { ArrowLeft, BarChart3, Eye, Gamepad2, Layers3, Users, Sparkles } from "lucide-react";
 import { supabase } from "@/lib/supabase";
 
-type Game = "spicy" | "party" | "paranoia" | "truth_or_dare";
+type Game = "spicy" | "party" | "paranoia" | "truth_or_dare" | "on_the_spot";
 type GameHistory = {
   id: string;
   game: Game;
@@ -18,6 +18,7 @@ type GameHistory = {
   status: "completed" | "ended_early" | "interrupted";
 };
 const modes: { key: Game; label: string; color: string }[] = [
+  { key: "on_the_spot", label: "On the Spot", color: "bg-amber-500" },
   { key: "party", label: "Party Mode", color: "bg-violet-500" },
   { key: "spicy", label: "Spicy", color: "bg-rose-500" },
   { key: "paranoia", label: "Paranoia", color: "bg-blue-500" },

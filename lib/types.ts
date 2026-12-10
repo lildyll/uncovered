@@ -37,7 +37,9 @@ export type Player = {
 export type Room = {
   id: string;
   code: string;
-  selected_game: "spicy" | "party" | "truth_or_dare" | "fool_me_once" | "paranoia" | null;
+  selected_game: "spicy" | "party" | "truth_or_dare" | "fool_me_once" | "paranoia" | "on_the_spot" | null;
+  spot_turns?: number;
+  spot_state?: { phase: "answer" | "guess" | "results"; subject: string; session: string; total: number; submitted: string[]; actual?: string; counts?: Record<string, number>; guesses?: { player_id: string; answer: string }[] };
   game_started: boolean;
   game_phase: GamePhase;
   current_round: number;
