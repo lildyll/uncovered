@@ -11,7 +11,7 @@ import {
   Sparkles,
   Trophy,
   Users,
-  Ghost,
+  Ghost, Target,
   X,
 } from "lucide-react";
 import { useRoomSync } from "@/lib/use-room-sync";
@@ -35,6 +35,8 @@ import { makeUncoveredRounds, type UncoveredFrequency } from "@/lib/game-setting
 import LobbyTrophies from "@/components/LobbyTrophies";
 import PlayerAvatar from "@/components/PlayerAvatar";
 import { useRoomAvatarUrls } from "@/lib/use-room-avatar-urls";
+
+import { startSpot } from "@/lib/on-the-spot";
 
 const games = [
   {
@@ -67,13 +69,15 @@ const games = [
     description: "Answer secret questions and discover which ones get revealed.",
     icon: Ghost,
   },
+  { id: "on_the_spot", name: "On the Spot", description: "Guess what your friends really answered.", icon: Target },
 ] as const;
 
-type AvailableGame = "spicy" | "party" | "truth_or_dare" | "fool_me_once" | "paranoia";
+type AvailableGame = "spicy" | "party" | "truth_or_dare" | "fool_me_once" | "paranoia" | "on_the_spot";
 
 function getGamePath(game: AvailableGame) {
   if (game === "truth_or_dare") return "truth-or-dare";
   if (game === "fool_me_once") return "fool-me-once";
+  if (game === "on_the_spot") return "on-the-spot";
   if (game === "paranoia") return "paranoia";
   return game;
 }
@@ -104,7 +108,8 @@ export default function HostPage() {
   const [isEnding, setIsEnding] = useState(false);
   const [kickingPlayerId, setKickingPlayerId] = useState<string | null>(null);
 
-  const canStart = players.length >= 2;
+  const [spotTurns, setSpotTurns] = useState(1);
+  const canStart = players.length >= (selectedGame === "on_the_spot" ? 3 : 2);
   const currentGame = games.find(game => game.id === selectedGame) || games[0];
   const CurrentGameIcon = currentGame.icon;
 
@@ -183,10 +188,11 @@ export default function HostPage() {
       setFrequency(savedFrequency === "low" || savedFrequency === "chaos" ? savedFrequency : "normal");
       setAnonymousOnly(snapshot.game_anonymous_only ?? false);
       setAftershock(snapshot.paranoia_aftershock_enabled ?? true);
+      setSpotTurns(snapshot.spot_turns ?? 1);
     }
     const game = snapshot.selected_game as AvailableGame | null;
     if (!snapshot.game_started) setSelectedGame(games.some(entry => entry.id === game) && game ? game : "spicy");
-    if (snapshot.game_started && game && ["spicy", "party", "truth_or_dare", "fool_me_once", "paranoia"].includes(game)) {
+    if (snapshot.game_started && game && ["spicy", "party", "truth_or_dare", "fool_me_once", "paranoia", "on_the_spot"].includes(game)) {
       router.replace(`/game/${getGamePath(game)}/${code}?name=${encodeURIComponent(hostName)}&playerId=${playerId || ""}&host=true`);
     }
   });
@@ -232,6 +238,7 @@ export default function HostPage() {
     setIsStarting(true);
 
     try {
+      if (selectedGame === "on_the_spot") await startSpot(roomId, players, spotTurns, frequency, anonymousOnly);
       if (selectedGame === "spicy") {
         const uncoveredRounds = makeUncoveredRounds(totalRounds, frequency, anonymousOnly);
 
@@ -386,6 +393,7 @@ export default function HostPage() {
           </div>
 
           <div className="shrink-0 rounded-2xl bg-white/80 p-2 dark:bg-slate-900/85">
+            {selectedGame === "on_the_spot" && <div className="rounded-xl bg-white p-2 dark:bg-slate-800"><p className="text-sm font-black">Questions per player</p><div className="mt-2 grid grid-cols-3 gap-2">{[1,2,3].map(n => <button key={n} disabled={isStarting} onClick={()=>setSpotTurns(n)} className={`rounded-xl py-2 font-black ${spotTurns===n?"bg-blue-500 text-white":"bg-sky-100 text-blue-700 dark:bg-slate-700 dark:text-white"}`}>{n}</button>)}</div></div>}
             {(selectedGame === "spicy" || selectedGame === "party") && (
               <div className="rounded-xl bg-white p-2 dark:bg-slate-800">
                 <p className="text-sm font-black text-slate-600 dark:text-slate-300">Rounds</p>
@@ -405,7 +413,7 @@ export default function HostPage() {
               }`}
             >
               <span className="flex items-center justify-center gap-3">
-                {isStarting ? "Starting..." : canStart ? "Start Game" : "Need 2 Players"}
+                {isStarting ? "Starting..." : canStart ? "Start Game" : selectedGame === "on_the_spot" ? "Need 3 Players" : "Need 2 Players"}
                 <ArrowRight className="h-6 w-6" />
               </span>
             </button>

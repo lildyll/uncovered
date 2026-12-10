@@ -1,10 +1,10 @@
 "use client";
 import { useEffect, useState } from "react";
-import { Crown, Eye, PawPrint, Users, Shield, Trophy, ArrowRight } from "lucide-react";
+import { Crown, Eye, PawPrint, Users, Shield, Trophy, ArrowRight, Brain, Shuffle } from "lucide-react";
 import type { GameTrophy, Player } from "@/lib/types";
 import PlayerAvatar from "@/components/PlayerAvatar";
 import CelebrationBurst from "@/components/CelebrationBurst";
-const icons = { lone_wolf: PawPrint, people_pleaser: Users, most_exposed: Eye, under_the_radar: Shield, main_character: Crown, wild_card: PawPrint, most_exposed_alt: Eye };
+const icons = { clueless: Brain, unpredictable: Shuffle, mind_reader: Eye, lone_wolf: PawPrint, people_pleaser: Users, most_exposed: Eye, under_the_radar: Shield, main_character: Crown, wild_card: PawPrint, most_exposed_alt: Eye };
 export default function TrophyStack({ trophies, players, avatarUrls, isHost, busy, onReturn }: {
  trophies: GameTrophy[]; players: Player[]; avatarUrls: Record<string,string>; isHost: boolean; busy: boolean; onReturn: () => void;
 }) {

@@ -4,7 +4,7 @@ import { useState } from "react";
 import { Crown, X, LogOut } from "lucide-react";
 import { supabase } from "@/lib/supabase";
 
-type Game = "spicy" | "party" | "truth_or_dare" | "paranoia";
+type Game = "spicy" | "party" | "truth_or_dare" | "paranoia" | "on_the_spot";
 
 export default function HostMenu({ roomId, game, isHost }: {
   roomId: string;
@@ -23,6 +23,11 @@ export default function HostMenu({ roomId, game, isHost }: {
     setBusy(true);
     setError("");
     try {
+      if (game === "on_the_spot") {
+        const { error } = await supabase.rpc("spot_end", { rid: roomId });
+        if (error) throw new Error(error.message);
+        setOpen(false); setConfirm(false); return;
+      }
       // Change room state first. Existing realtime listeners then redirect all players.
       // Conditional filters prevent accidentally ending a newly started game.
       const { data, error: updateError } = await supabase
