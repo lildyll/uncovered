@@ -1352,7 +1352,7 @@ export default function PartyGamePage() {
         )}
 
         </div>
-        <footer className="shrink-0 border-t border-sky-200/60 pt-2 pr-14 dark:border-slate-700">
+        <footer className="shrink-0 border-t border-sky-200/60 pt-2 dark:border-slate-700">
 
           {room.game_phase === "question" && room.current_question_type === "how_many_shots" && !selectedAnswer && (
                 <button

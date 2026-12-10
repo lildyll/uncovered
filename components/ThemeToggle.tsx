@@ -103,7 +103,7 @@ export default function ThemeToggle() {
           ? "Switch to light mode"
           : "Switch to dark mode"
       }
-      className="fixed right-4 bottom-[calc(1rem+env(safe-area-inset-bottom))] z-50 rounded-full border border-white/30 bg-white/80 p-3 text-slate-700 shadow-lg backdrop-blur-md transition hover:scale-105 dark:bg-slate-800 dark:text-yellow-300"
+      className="fixed right-3 top-[calc(0.75rem+env(safe-area-inset-top))] z-50 rounded-full border border-white/30 bg-white/80 p-3 text-slate-700 shadow-lg backdrop-blur-md transition hover:scale-105 dark:bg-slate-800 dark:text-yellow-300"
     >
       {theme === "dark" ? (
         <Moon className="h-5 w-5" />
