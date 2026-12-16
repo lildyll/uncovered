@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { Eye, HelpCircle, Send, Shuffle, Sparkles } from "lucide-react";
 import { useRoomSync } from "@/lib/use-room-sync";
+import SecretWaiting from "@/components/SecretWaiting";
 import ConnectionStatus from "@/components/ConnectionStatus";
 import { supabase } from "@/lib/supabase";
 import ParanoiaAftershock from "@/components/ParanoiaAftershock";
@@ -80,7 +81,7 @@ export default function ParanoiaPage() {
 
     const loaded = (data || []).filter(q => (q.stage || 1) === currentStage);
     setQuestions(loaded);
-    setSubmittedCount(loaded.length);
+    setSubmittedCount(new Set(loaded.map(q => q.author_player_id)).size);
 
     if (playerId) {
       setHasSubmitted(
@@ -186,7 +187,7 @@ export default function ParanoiaPage() {
 
     const loaded = (data || []).filter(q => (q.stage || 1) === (room.paranoia_stage === 2 ? 2 : 1));
     setQuestions(loaded);
-    setSubmittedCount(loaded.length);
+    setSubmittedCount(new Set(loaded.map(q => q.author_player_id)).size);
 
     if (loaded.length < players.length || players.length < 2) return;
 
@@ -499,11 +500,7 @@ export default function ParanoiaPage() {
 
             {room.paranoia_aftershock_enabled && <p className="mt-3 text-sm font-bold text-violet-600 dark:text-violet-300">Final Haunt enabled: one hidden question may return at the end.</p>}
             {hasSubmitted ? (
-              <div className="mt-8 rounded-3xl bg-emerald-50 dark:bg-emerald-950/70 p-7">
-                <Sparkles className="mx-auto h-12 w-12 text-emerald-500" />
-                <p className="mt-3 text-2xl font-black text-emerald-700 dark:text-emerald-300">Question locked in!</p>
-                <p className="mt-2 font-bold text-slate-500 dark:text-slate-400">Waiting for everyone else...</p>
-              </div>
+              <SecretWaiting game="paranoia" confirmation="Question locked in!" message="Waiting for everyone..." count={submittedCount} total={players.length} />
             ) : (
               <>
                 <textarea
@@ -574,7 +571,7 @@ export default function ParanoiaPage() {
                 <p className="mt-4 text-2xl font-black text-slate-800 dark:text-slate-100">
                   {currentPlayerName}'s turn
                 </p>
-                <p className="mt-2 font-bold text-slate-500 dark:text-slate-400">They have a private question.</p>
+                <SecretWaiting game="paranoia" message="A secret is being shared..." />
               </div>
             )}
           </>
@@ -632,9 +629,7 @@ export default function ParanoiaPage() {
                 </span>
               </button>
             ) : showRevealResult ? (
-              <p className="mt-8 text-lg font-bold text-sky-700 dark:text-sky-300">
-                Waiting for the host to continue...
-              </p>
+              <SecretWaiting game="paranoia" message="Waiting for the host..." />
             ) : null}
           </>
         )}
