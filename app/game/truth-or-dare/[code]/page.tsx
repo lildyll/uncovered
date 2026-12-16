@@ -12,6 +12,7 @@ import {
   Sparkles,
 } from "lucide-react";
 import { useRoomSync } from "@/lib/use-room-sync";
+import SecretWaiting from "@/components/SecretWaiting";
 import ConnectionStatus from "@/components/ConnectionStatus";
 import { supabase } from "@/lib/supabase";
 import HostMenu from "@/components/HostMenu";
@@ -80,6 +81,7 @@ export default function TruthOrDarePage() {
 
   const [answerText, setAnswerText] = useState("");
   const [hasAnswered, setHasAnswered] = useState(false);
+  const [answerProgress, setAnswerProgress] = useState<{ item: string; count: number } | null>(null);
   const [revealedAnswers, setRevealedAnswers] = useState<RevealedAnswer[]>([]);
 
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -405,6 +407,7 @@ export default function TruthOrDarePage() {
       return;
     }
 
+    setAnswerProgress({ item: currentItem.id, count: count || 0 });
     if ((count || 0) >= players.length && isHost) {
       const { error: updateError } = await supabase
         .from("rooms")
@@ -427,7 +430,7 @@ export default function TruthOrDarePage() {
         { event: "*", schema: "public", table: "truth_or_dare_answers", filter: `room_id=eq.${room.id}` },
         checkEveryoneAnswered
       )
-      .subscribe();
+      .subscribe(state => { if (state === "SUBSCRIBED") void checkEveryoneAnswered(); });
 
     checkEveryoneAnswered();
 
@@ -643,11 +646,7 @@ export default function TruthOrDarePage() {
             </p>
 
             {setupStage === "done" ? (
-              <div className="mt-8 rounded-3xl bg-emerald-50 dark:bg-emerald-950/70 p-7">
-                <Check className="mx-auto h-12 w-12 text-emerald-500" />
-                <p className="mt-3 text-2xl font-black text-emerald-700 dark:text-emerald-300">Submitted!</p>
-                <p className="mt-2 font-bold text-slate-500 dark:text-slate-400">Waiting for everyone else to finish their prompts...</p>
-              </div>
+              <SecretWaiting game="truth_or_dare" confirmation="Prompts submitted!" message="Waiting for everyone..." count={setupCompletedCount} total={players.length} />
             ) : (
               <>
                 <textarea
@@ -785,11 +784,7 @@ export default function TruthOrDarePage() {
                 {showQuestionCard && room.game_phase === "question" && (
                   <>
                     {hasAnswered ? (
-                      <div className="mt-8 rounded-3xl bg-emerald-50 dark:bg-emerald-950/70 p-6">
-                        <Check className="mx-auto h-10 w-10 text-emerald-500" />
-                        <p className="mt-3 font-black text-emerald-700 dark:text-emerald-300">Answer submitted</p>
-                        <p className="mt-1 font-bold text-slate-500 dark:text-slate-400">Waiting for everyone else...</p>
-                      </div>
+                      <SecretWaiting game="truth_or_dare" confirmation="Answer locked in!" message="Waiting for everyone..." count={answerProgress?.item === currentItem.id ? answerProgress.count : null} total={players.length} />
                     ) : (
                       <>
                         <textarea
@@ -903,7 +898,7 @@ export default function TruthOrDarePage() {
                     </span>
                   </button>
                 ) : (
-                  <p className="mt-9 text-lg font-bold text-sky-700 dark:text-sky-300">Waiting for the host to continue...</p>
+                  <SecretWaiting game="truth_or_dare" message="Waiting for the host..." />
                 )}
               </>
             )}
@@ -923,7 +918,7 @@ export default function TruthOrDarePage() {
                     </span>
                   </button>
                 ) : (
-                  <p className="mt-8 text-lg font-bold text-sky-700 dark:text-sky-300">Waiting for the host to continue...</p>
+                  <SecretWaiting game="truth_or_dare" message="Waiting for the host..." />
                 )}
               </>
             )}
