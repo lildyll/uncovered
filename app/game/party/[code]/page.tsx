@@ -24,6 +24,8 @@ import {
 import { useRoomSync } from "@/lib/use-room-sync";
 import ConnectionStatus from "@/components/ConnectionStatus";
 import { supabase } from "@/lib/supabase";
+import VoteWaiting from "@/components/VoteWaiting";
+import { GamePolishStyles } from "@/components/GamePolish";
 import TestBotControls from "@/components/TestBotControls";
 import HostMenu from "@/components/HostMenu";
 import TrophyStack from "@/components/TrophyStack";
@@ -43,6 +45,12 @@ import type {
   Player,
   Room,
 } from "@/lib/types";
+
+function voteRoundKey(room: Room) {
+  return `${room.id}:${room.current_round}:${room.current_question}`;
+}
+
+type VoteCount = { key: string; count: number; sequence: number };
 
 type BinaryResult = {
   answer: string;
@@ -169,6 +177,9 @@ export default function PartyGamePage() {
   const [rankingReveals, setRankingReveals] =
     useState<RankingReveal[]>([]);
 
+  const [voteCount, setVoteCount] = useState<VoteCount | null>(null);
+  const activeVoteRound = useRef("");
+  const voteReadSequence = useRef(0);
   const [selectedAnswer, setSelectedAnswer] =
     useState<string | null>(null);
   const [shotValue, setShotValue] =
@@ -462,6 +473,8 @@ export default function PartyGamePage() {
 
   const applyRoomState = useCallback(
     async (nextRoom: Room) => {
+      activeVoteRound.current = nextRoom.game_phase === "question" && nextRoom.game_started
+        ? voteRoundKey(nextRoom) : "";
       setRoom(nextRoom);
       setError("");
 
@@ -611,11 +624,14 @@ export default function PartyGamePage() {
     useCallback(async () => {
       if (
         !room ||
+        room.game_phase !== "question" ||
         players.length === 0
       ) {
         return;
       }
 
+      const key = voteRoundKey(room);
+      const sequence = ++voteReadSequence.current;
       const { count, error: countError } =
         await supabase
           .from("party_answers")
@@ -632,6 +648,12 @@ export default function PartyGamePage() {
       if (countError) {
         setError(countError.message);
         return;
+      }
+
+      // Reuse the existing aggregate read; late responses cannot replace a newer round.
+      if (count !== null && activeVoteRound.current === key) {
+        setVoteCount(previous => previous?.key === key && previous.sequence > sequence
+          ? previous : { key, count, sequence });
       }
 
       if (
@@ -660,7 +682,7 @@ export default function PartyGamePage() {
     }, [room, players.length]);
 
   useEffect(() => {
-    if (!room?.id) return;
+    if (!room?.id || room.game_phase !== "question") return;
 
     const channel = supabase
       .channel(
@@ -676,7 +698,7 @@ export default function PartyGamePage() {
         },
         checkIfEveryoneAnswered
       )
-      .subscribe();
+      .subscribe(state => { if (state === "SUBSCRIBED") void checkIfEveryoneAnswered(); });
 
     checkIfEveryoneAnswered();
 
@@ -923,6 +945,7 @@ export default function PartyGamePage() {
             {totalRounds}
           </p>
         )}
+      <GamePolishStyles />
       <style>{`@keyframes unanimousWave {0%, 30%, 100% {transform:translateY(0)} 13% {transform:translateY(-4px)}} .unanimous-digit {animation:unanimousWave 1.8s ease-in-out infinite} .unanimous-glow {text-shadow:0 0 12px rgba(245,158,11,.65)} @media(prefers-reduced-motion:reduce){.unanimous-digit{animation:none}}`}</style>
       <style>{`.shot-slider::-webkit-slider-runnable-track{height:14px;border-radius:999px;background:#f9a8d4}.shot-slider::-webkit-slider-thumb{appearance:none;width:36px;height:36px;margin-top:-11px;border-radius:50%;background:#f43f5e;border:3px solid white;box-shadow:0 2px 6px #0003}.shot-slider::-moz-range-track{height:14px;border-radius:999px;background:#f9a8d4}.shot-slider::-moz-range-thumb{width:30px;height:30px;border-radius:50%;background:#f43f5e;border:3px solid white}.shot-slider:disabled{opacity:.6;cursor:default}`}</style>
       <section className="relative z-10 flex min-h-0 w-full max-w-2xl flex-1 flex-col rounded-3xl border border-white/50 dark:border-slate-600/60 bg-white/70 dark:bg-slate-900/85 p-3 text-center shadow-2xl sm:p-5">
@@ -950,13 +973,20 @@ export default function PartyGamePage() {
 
 
 
-        <div ref={resultScrollRef} key={`${room.id}:${room.current_round}:${room.game_phase}:${Boolean(room.trophy_phase)}`} style={rankingReady && !rankingRevealComplete ? { overflowAnchor: "none" } : undefined} className={`min-h-0 flex-1 overflow-y-auto overscroll-contain px-2 pb-3 ${room.game_phase === "question" || (room.game_phase === "results" && !room.trophy_phase) ? "flex flex-col" : ""}`}>
+        <div ref={resultScrollRef} key={`${room.id}:${room.current_round}:${room.game_phase}:${Boolean(room.trophy_phase)}`} style={rankingReady && !rankingRevealComplete ? { overflowAnchor: "none" } : undefined} className={`min-h-0 flex-1 overflow-y-auto overscroll-contain px-2 pb-3 ${room.game_phase === "question" || (room.game_phase === "results" && !room.trophy_phase) ? "flex flex-col" : ""} ${room.game_phase === "question" ? "uncovered-question-enter" : ""}`}>
         {room.game_phase ===
           "question" && (
           <>
             <h1 className="mt-3 text-2xl font-black leading-tight text-slate-800 dark:text-slate-100 md:text-4xl">
               {room.current_question}
             </h1>
+            {selectedAnswer ? <VoteWaiting
+              game="party"
+              roundKey={voteRoundKey(room)}
+              answered={voteCount?.key === voteRoundKey(room) ? Math.max(1, voteCount.count) : null}
+              total={players.length}
+            /> : (<>
+
 
             {(room.current_question_type === "would_you_rather" ||
           room.current_question_type === "never_have_i_ever" ||
@@ -1075,6 +1105,7 @@ export default function PartyGamePage() {
             )}
 
 
+                      </>)}
           </>
         )}
 
@@ -1350,17 +1381,7 @@ export default function PartyGamePage() {
                   Submit Ranking
                 </button>
           )}
-          {room.game_phase === "question" && (
-            <>
-            {selectedAnswer && (
-              <p className="mt-3 text-lg font-bold text-sky-700 dark:text-sky-300">
-                Answer locked in.
-                Waiting for everyone
-                else...
-              </p>
-            )}
-            </>
-          )}
+          
           {room.game_phase === "results" && !room.trophy_phase && (
             <>
             {isHost ? (
