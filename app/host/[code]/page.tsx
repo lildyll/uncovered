@@ -30,7 +30,7 @@ import {
 } from "@/lib/party";
 import { createFoolMeOnceGame } from "@/lib/fool-me-once";
 import { createParanoiaGame } from "@/lib/paranoia";
-import type { Player } from "@/lib/types";
+import type { Player, TestConfig } from "@/lib/types";
 import { makeUncoveredRounds, type UncoveredFrequency } from "@/lib/game-settings";
 import LobbyTrophies from "@/components/LobbyTrophies";
 import PlayerAvatar from "@/components/PlayerAvatar";
@@ -91,6 +91,7 @@ export default function HostPage() {
   const hostName = searchParams.get("name") || "Host";
   const playerId = searchParams.get("playerId");
 
+  const [testConfig, setTestConfig] = useState<TestConfig | null>(null);
   const [roomId, setRoomId] = useState("");
   const [players, setPlayers] = useState<Player[]>([]);
   const avatarUrls = useRoomAvatarUrls(roomId, players);
@@ -115,6 +116,7 @@ export default function HostPage() {
 
   async function selectGame(game: AvailableGame) {
     if (!roomId || isSelecting || isStarting || isEnding) return;
+    if (testConfig && !["spicy", "party", "on_the_spot"].includes(game)) return;
     setIsSelecting(true);
     setError("");
     try {
@@ -176,6 +178,7 @@ export default function HostPage() {
     if (playersError) throw new Error(playersError.message);
     const currentPlayers = data || [];
     
+    setTestConfig(snapshot.is_test_room ? snapshot.test_config || null : null);
     setRoomId(snapshot.id);
     setPlayers(currentPlayers);
     setError("");
@@ -238,9 +241,13 @@ export default function HostPage() {
     setIsStarting(true);
 
     try {
-      if (selectedGame === "on_the_spot") await startSpot(roomId, players, spotTurns, frequency, anonymousOnly);
+      const effectiveAnonymous = testConfig?.reveal === "anonymous" || (testConfig?.reveal !== "uncovered" && anonymousOnly);
+      const revealRounds = (total: number) => testConfig?.reveal === "uncovered"
+        ? Array.from({length: total}, (_, i) => i + 1)
+        : makeUncoveredRounds(total, frequency, effectiveAnonymous);
+      if (selectedGame === "on_the_spot") await startSpot(roomId, players, spotTurns, frequency, effectiveAnonymous, testConfig?.reveal === "uncovered");
       if (selectedGame === "spicy") {
-        const uncoveredRounds = makeUncoveredRounds(totalRounds, frequency, anonymousOnly);
+        const uncoveredRounds = revealRounds(totalRounds);
 
         const { error: resetError } = await supabase
           .from("rooms")
@@ -253,7 +260,7 @@ export default function HostPage() {
             current_result_uncovered: false,
             game_total_rounds: totalRounds,
             game_uncovered_frequency: frequency,
-            game_anonymous_only: anonymousOnly,
+            game_anonymous_only: effectiveAnonymous,
             trophy_phase: false,
             game_trophies: [],
           })
@@ -264,8 +271,11 @@ export default function HostPage() {
       }
 
       if (selectedGame === "party") {
-        const uncoveredRounds = makeUncoveredRounds(totalRounds, frequency, anonymousOnly);
-        const partyTypeOrder = generatePartyTypeOrder(totalRounds);
+        const uncoveredRounds = revealRounds(totalRounds);
+        const forcedType = testConfig?.questionType;
+        const partyTypeOrder = forcedType && forcedType !== "random"
+          ? Array.from({length: totalRounds}, () => forcedType)
+          : generatePartyTypeOrder(totalRounds);
 
         const { error: resetError } = await supabase
           .from("rooms")
@@ -279,7 +289,7 @@ export default function HostPage() {
             current_result_uncovered: false,
             game_total_rounds: totalRounds,
             game_uncovered_frequency: frequency,
-            game_anonymous_only: anonymousOnly,
+            game_anonymous_only: effectiveAnonymous,
             trophy_phase: false,
             game_trophies: [],
           })
@@ -352,7 +362,7 @@ export default function HostPage() {
             <p className="mt-1 text-4xl font-black tracking-widest text-blue-500 dark:text-blue-400">{code}</p>
           </div>
           <ConnectionStatus {...sync} error={error} />
-          <p className="mt-1 text-sm font-semibold text-sky-700 dark:text-sky-300">Host Lobby</p>
+          <p className="mt-1 text-sm font-semibold text-sky-700 dark:text-sky-300">{testConfig ? "Test Lab · No game history" : "Host Lobby"}</p>
         </header>
 
         <section className="flex min-h-0 flex-1 flex-col gap-3">
@@ -428,7 +438,7 @@ export default function HostPage() {
               <h2 className="text-2xl font-black text-slate-800 dark:text-slate-100">Choose a Game</h2><button type="button" aria-label="Close game picker" onClick={() => pickerRef.current?.close()} className="ml-auto rounded-xl p-2"><X className="h-6 w-6" /></button>
             </div>
             <div className="grid auto-rows-fr grid-cols-2 gap-3">
-              {games.map(game => {
+              {games.filter(game => !testConfig || ["spicy", "party", "on_the_spot"].includes(game.id)).map(game => {
                 const Icon = game.icon;
                 const isSelected = selectedGame === game.id;
                 return (

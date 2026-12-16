@@ -34,7 +34,18 @@ export type Player = {
   photo_path?: string | null;
 };
 
+export type TestConfig = {
+  speed: "instant" | "random" | "slow" | "simultaneous";
+  outcome: "random" | "unanimous" | "split";
+  reveal: "normal" | "uncovered" | "anonymous";
+  questionType: "random" | PartyQuestionType;
+};
+
 export type Room = {
+  is_test_room?: boolean;
+  test_config?: TestConfig | null;
+  test_bot_ids?: string[];
+  test_game_session?: string | null;
   id: string;
   code: string;
   selected_game: "spicy" | "party" | "truth_or_dare" | "fool_me_once" | "paranoia" | "on_the_spot" | null;
