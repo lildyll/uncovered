@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   useParams,
   useRouter,
@@ -10,6 +10,8 @@ import { ArrowRight, Flame, Home } from "lucide-react";
 import { useRoomSync } from "@/lib/use-room-sync";
 import ConnectionStatus from "@/components/ConnectionStatus";
 import { supabase } from "@/lib/supabase";
+import VoteWaiting from "@/components/VoteWaiting";
+import { GamePolishStyles } from "@/components/GamePolish";
 import TestBotControls from "@/components/TestBotControls";
 import HostMenu from "@/components/HostMenu";
 import TrophyStack from "@/components/TrophyStack";
@@ -22,6 +24,12 @@ import { createNextSpicyQuestion,
   SPICY_TOTAL_ROUNDS, 
  } from "@/lib/spicy";
 import type { Player, Room } from "@/lib/types";
+
+function voteRoundKey(room: Room) {
+  return `${room.id}:${room.current_round}:${room.current_question}`;
+}
+
+type VoteCount = { key: string; count: number; sequence: number };
 
 type Result = {
   answer: string;
@@ -114,6 +122,9 @@ export default function SpicyGamePage() {
   const [players, setPlayers] = useState<Player[]>([]);
   const avatarUrls = useRoomAvatarUrls(room?.id || "", players);
   const [results, setResults] = useState<Result[]>([]);
+  const [voteCount, setVoteCount] = useState<VoteCount | null>(null);
+  const activeVoteRound = useRef("");
+  const voteReadSequence = useRef(0);
   const [selectedAnswer, setSelectedAnswer] =
     useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -213,6 +224,8 @@ export default function SpicyGamePage() {
 
   const applyRoomState = useCallback(
     async (newRoom: Room) => {
+      activeVoteRound.current = newRoom.game_phase === "question" && newRoom.game_started
+        ? voteRoundKey(newRoom) : "";
       setRoom(newRoom);
       setError("");
 
@@ -299,8 +312,10 @@ export default function SpicyGamePage() {
   }, [room?.id,  loadPlayers]);
 
   async function checkIfEveryoneAnswered() {
-    if (!room || players.length === 0) return;
+    if (!room || room.game_phase !== "question" || players.length === 0) return;
 
+    const key = voteRoundKey(room);
+    const sequence = ++voteReadSequence.current;
     const { count, error: countError } = await supabase
       .from("spicy_answers")
       .select("*", {
@@ -313,6 +328,12 @@ export default function SpicyGamePage() {
     if (countError) {
       setError(countError.message);
       return;
+    }
+
+    // Reuse the existing aggregate read; late responses cannot replace a newer round.
+    if (count !== null && activeVoteRound.current === key) {
+      setVoteCount(previous => previous?.key === key && previous.sequence > sequence
+        ? previous : { key, count, sequence });
     }
 
     if ((count || 0) >= players.length) {
@@ -332,7 +353,7 @@ export default function SpicyGamePage() {
   }
 
   useEffect(() => {
-    if (!room?.id) return;
+    if (!room?.id || room.game_phase !== "question") return;
 
     const channel = supabase
       .channel(
@@ -350,14 +371,14 @@ export default function SpicyGamePage() {
           checkIfEveryoneAnswered();
         }
       )
-      .subscribe();
+      .subscribe(state => { if (state === "SUBSCRIBED") void checkIfEveryoneAnswered(); });
 
     checkIfEveryoneAnswered();
 
     return () => {
       supabase.removeChannel(channel);
     };
-  }, [room?.id, room?.current_round, players.length]);
+  }, [room?.id, room?.current_round, room?.game_phase, players.length]);
 
   async function submitAnswer(answer: string | null) {
     if (
@@ -522,6 +543,7 @@ export default function SpicyGamePage() {
             Round {room.current_round} / {totalRounds}
           </p>
         )}
+      <GamePolishStyles />
       <style>{`@keyframes unanimousWave {0%, 30%, 100% {transform:translateY(0)} 13% {transform:translateY(-4px)}} .unanimous-digit {animation:unanimousWave 1.8s ease-in-out infinite} .unanimous-glow {text-shadow:0 0 12px rgba(245,158,11,.65)} @media(prefers-reduced-motion:reduce){.unanimous-digit{animation:none}}`}</style>
       <section className="relative z-10 flex min-h-0 w-full max-w-2xl flex-1 flex-col rounded-3xl border border-white/50 dark:border-slate-600/60 bg-white/70 dark:bg-slate-900/85 p-3 text-center shadow-2xl sm:p-5">
         <ConnectionStatus {...sync} error={error} />
@@ -536,12 +558,19 @@ export default function SpicyGamePage() {
 
 
 
-        <div key={`${room.id}:${room.current_round}:${room.game_phase}:${Boolean(room.trophy_phase)}`} className={`min-h-0 flex-1 overflow-y-auto overscroll-contain px-2 pb-3 ${room.game_phase === "question" || (room.game_phase === "results" && !room.trophy_phase) ? "flex flex-col" : ""}`}>
+        <div key={`${room.id}:${room.current_round}:${room.game_phase}:${Boolean(room.trophy_phase)}`} className={`min-h-0 flex-1 overflow-y-auto overscroll-contain px-2 pb-3 ${room.game_phase === "question" || (room.game_phase === "results" && !room.trophy_phase) ? "flex flex-col" : ""} ${room.game_phase === "question" ? "uncovered-question-enter" : ""}`}>
         {room.game_phase === "question" && (
           <>
             <h1 className="mt-3 text-2xl font-black leading-tight text-slate-800 dark:text-slate-100 md:text-4xl">
               {room.current_question}
             </h1>
+            {selectedAnswer ? <VoteWaiting
+              game="spicy"
+              roundKey={voteRoundKey(room)}
+              answered={voteCount?.key === voteRoundKey(room) ? Math.max(1, voteCount.count) : null}
+              total={players.length}
+            /> : (<>
+
 
             <div className="mt-3 grid flex-1 auto-rows-fr grid-cols-1 gap-3">
               <button
@@ -586,6 +615,7 @@ export default function SpicyGamePage() {
             </div>
 
 
+                      </>)}
           </>
         )}
 
@@ -687,16 +717,7 @@ export default function SpicyGamePage() {
         </div>
         <footer className="shrink-0 border-t border-sky-200/60 pt-2 dark:border-slate-700">
 
-          {room.game_phase === "question" && (
-            <>
-            {selectedAnswer && (
-              <p className="mt-3 text-lg font-bold text-sky-700 dark:text-sky-300">
-                You chose {selectedAnswer}. Waiting for everyone
-                else...
-              </p>
-            )}
-            </>
-          )}
+          
           {room.game_phase === "results" && !room.trophy_phase && (
             <>
             {isHost ? (
