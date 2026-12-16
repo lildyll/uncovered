@@ -1,7 +1,8 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
-import { Edit3, Plus, RefreshCw, Save, Trash2, X } from "lucide-react";
+import { useCallback, useMemo, useState } from "react";
+import Link from "next/link";
+import { Edit3, Plus, Save, Trash2, X } from "lucide-react";
 import AvatarCleanupAdmin from "@/components/AvatarCleanupAdmin";
 import SuggestionReviewAdmin from "@/components/SuggestionReviewAdmin";
 
@@ -72,6 +73,7 @@ const emptyForm = {
 
 export default function AdminPage() {
   const [password, setPassword] = useState("");
+  const [authenticated, setAuthenticated] = useState(false);
   const [questions, setQuestions] = useState<Question[]>([]);
   const [form, setForm] = useState(emptyForm);
   const [filter, setFilter] = useState<Game | "all">("all");
@@ -90,12 +92,16 @@ export default function AdminPage() {
     [questions, filter]
   );
 
-  async function request(method: string, body?: unknown) {
+  const request = useCallback(async (
+    method: string,
+    body: unknown,
+    adminPassword: string
+  ) => {
     const response = await fetch("/api/admin/questions", {
       method,
       headers: {
         "Content-Type": "application/json",
-        "x-admin-password": password,
+        "x-admin-password": adminPassword,
       },
       body: body ? JSON.stringify(body) : undefined,
     });
@@ -103,13 +109,13 @@ export default function AdminPage() {
     const data = await response.json();
     if (!response.ok) throw new Error(data.error || "Request failed.");
     return data;
-  }
+  }, []);
 
-  async function loadKmkNames() {
-    if (!password) return;
+  const loadKmkNames = useCallback(async (adminPassword: string) => {
+    if (!adminPassword) return;
     try {
       const response = await fetch("/api/admin/kmk-names", {
-        headers: { "x-admin-password": password },
+        headers: { "x-admin-password": adminPassword },
       });
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || "Could not load names.");
@@ -117,7 +123,7 @@ export default function AdminPage() {
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : "Could not load names.");
     }
-  }
+  }, []);
 
   async function addKmkName(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -134,7 +140,7 @@ export default function AdminPage() {
       if (!response.ok) throw new Error(data.error || "Could not add name.");
       setNewKmkName("");
       setMessage("Kiss, Marry, Kill name added.");
-      await loadKmkNames();
+      await loadKmkNames(password);
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : "Could not add name.");
     } finally {
@@ -155,7 +161,7 @@ export default function AdminPage() {
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || "Could not remove name.");
       setMessage("Name removed.");
-      await loadKmkNames();
+      await loadKmkNames(password);
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : "Could not remove name.");
     } finally {
@@ -163,27 +169,23 @@ export default function AdminPage() {
     }
   }
 
-  async function loadQuestions() {
-    if (!password) return;
+  const loadQuestions = useCallback(async (adminPassword: string) => {
+    if (!adminPassword) return;
     setLoading(true);
     setError("");
 
     try {
-      const data = await request("GET");
+      const data = await request("GET", undefined, adminPassword);
       setQuestions(data.questions);
-      await loadKmkNames();
-      sessionStorage.setItem("uncovered-admin-password", password);
+      setPassword(adminPassword);
+      await loadKmkNames(adminPassword);
+      setAuthenticated(true);
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : "Could not load questions.");
     } finally {
       setLoading(false);
     }
-  }
-
-  useEffect(() => {
-    const saved = sessionStorage.getItem("uncovered-admin-password");
-    if (saved) setPassword(saved);
-  }, []);
+  }, [loadKmkNames, request]);
 
   function changeGame(game: Game) {
   const type = TYPES[game][0][0];
@@ -220,7 +222,7 @@ function changeType(type: string) {
     const wasEditing = Boolean(form.id);
 
     try {
-      await request(wasEditing ? "PATCH" : "POST", form);
+      await request(wasEditing ? "PATCH" : "POST", form, password);
 
       setMessage(
         wasEditing
@@ -241,7 +243,7 @@ function changeType(type: string) {
       option_two: "",
     }));
 
-      await loadQuestions();
+      await loadQuestions(password);
     } catch (caught) {
       setError(
         caught instanceof Error
@@ -255,9 +257,9 @@ function changeType(type: string) {
     if (!window.confirm(`Delete this ${question.game} question?`)) return;
 
     try {
-      await request("DELETE", { id: question.id, game: question.game });
+      await request("DELETE", { id: question.id, game: question.game }, password);
       if (form.id === question.id) setForm(emptyForm);
-      await loadQuestions();
+      await loadQuestions(password);
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : "Could not delete question.");
     }
@@ -278,6 +280,36 @@ function changeType(type: string) {
   const needsOptions =
     form.game === "party" && form.type === "would_you_rather";
 
+  if (!authenticated) {
+    return (
+      <main className="fixed inset-0 z-[60] flex min-h-dvh items-center justify-center bg-gradient-to-br from-sky-300 via-sky-200 to-cyan-100 p-5">
+        <form
+          onSubmit={(event) => {
+            event.preventDefault();
+            if (!loading) void loadQuestions(password);
+          }}
+          aria-busy={loading}
+          className="w-full max-w-md"
+        >
+          <label htmlFor="admin-password" className="sr-only">Admin password</label>
+          <input
+            id="admin-password"
+            type="password"
+            autoComplete="current-password"
+            autoFocus
+            value={password}
+            onChange={(event) => setPassword(event.target.value)}
+            placeholder="Password"
+            disabled={loading}
+            className="w-full rounded-2xl bg-white px-5 py-4 font-bold text-slate-800 shadow-xl outline-none ring-sky-300 focus:ring-4 disabled:opacity-70"
+          />
+          <button type="submit" className="sr-only">Unlock admin</button>
+          {error && <p role="alert" className="mt-3 text-center font-bold text-red-700">{error}</p>}
+        </form>
+      </main>
+    );
+  }
+
   return (
     <main className="min-h-screen bg-gradient-to-br from-sky-300 via-sky-200 to-cyan-100 p-5 md:p-10 text-slate-800">
       <div className="mx-auto max-w-6xl">
@@ -286,35 +318,8 @@ function changeType(type: string) {
             Uncovered
           </h1>
           <p className="mt-4 text-xl font-black text-sky-700">Question Editor</p>
+          <Link href="/test" className="mt-3 inline-block rounded-xl bg-white px-4 py-2 font-black text-sky-700 shadow">Open Test Lab</Link>
         </header>
-
-        <section className="mt-8 rounded-[36px] border border-white/50 bg-white/70 p-6 shadow-2xl backdrop-blur-md">
-          <div className="flex flex-col gap-3 sm:flex-row">
-            <input
-              type="password"
-              value={password}
-              onChange={(event) => setPassword(event.target.value)}
-              onKeyDown={(event) => {
-                if (event.key === "Enter") {
-                  event.preventDefault();
-                  loadQuestions();
-                }
-              }}
-              placeholder="Admin password"
-              className="min-w-0 flex-1 rounded-2xl bg-white px-5 py-4 font-bold text-slate-800 shadow-md outline-none ring-sky-300 focus:ring-4"
-            />
-            <button
-              type="button"
-              onClick={loadQuestions}
-              className="rounded-2xl bg-gradient-to-r from-blue-500 to-sky-400 px-6 py-4 font-black text-white shadow-lg"
-            >
-              <span className="flex items-center justify-center gap-2">
-                <RefreshCw className="h-5 w-5" />
-                {loading ? "Loading..." : "Open Editor"}
-              </span>
-            </button>
-          </div>
-        </section>
 
         <div className="mt-6 grid gap-6 lg:grid-cols-[0.9fr_1.1fr]">
           <form

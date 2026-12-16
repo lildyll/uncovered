@@ -14,18 +14,14 @@ function updateFavicon(theme: Theme) {
       ? "/icon-dark.png"
       : "/icon-light.png";
 
-  document
-    .querySelectorAll(
-      'link[rel="icon"], link[rel="shortcut icon"]'
-    )
-    .forEach((icon) => icon.remove());
-
-  const icon = document.createElement("link");
+  const icon = document.querySelector<HTMLLinkElement>(
+    'link[rel="icon"], link[rel="shortcut icon"]'
+  ) || document.createElement("link");
   icon.rel = "icon";
   icon.type = "image/png";
   icon.href = href;
 
-  document.head.appendChild(icon);
+  if (!icon.isConnected) document.head.appendChild(icon);
 }
 
 function applyTheme(theme: Theme) {

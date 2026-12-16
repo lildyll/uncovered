@@ -10,6 +10,7 @@ import { ArrowRight, Flame, Home } from "lucide-react";
 import { useRoomSync } from "@/lib/use-room-sync";
 import ConnectionStatus from "@/components/ConnectionStatus";
 import { supabase } from "@/lib/supabase";
+import TestBotControls from "@/components/TestBotControls";
 import HostMenu from "@/components/HostMenu";
 import TrophyStack from "@/components/TrophyStack";
 import { calculateGameTrophies } from "@/lib/game-trophies";
@@ -515,6 +516,7 @@ export default function SpicyGamePage() {
       <div className="absolute bottom-10 right-10 h-40 w-40 rounded-full bg-cyan-200/30 blur-3xl" />
 
       {room && <HostMenu roomId={room.id} game="spicy" isHost={isHost} />}
+      {room.is_test_room && isHost && <TestBotControls room={room} isHost={isHost} />}
         {room.game_phase !== "finished" && !room.trophy_phase && (
           <p className="mb-2 shrink-0 text-sm font-bold text-sky-800 dark:text-sky-200">
             Round {room.current_round} / {totalRounds}

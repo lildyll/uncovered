@@ -4,6 +4,8 @@ import {
   useCallback,
   useEffect,
   useMemo,
+  useLayoutEffect,
+  useRef,
   useState,
 } from "react";
 import {
@@ -22,6 +24,7 @@ import {
 import { useRoomSync } from "@/lib/use-room-sync";
 import ConnectionStatus from "@/components/ConnectionStatus";
 import { supabase } from "@/lib/supabase";
+import TestBotControls from "@/components/TestBotControls";
 import HostMenu from "@/components/HostMenu";
 import TrophyStack from "@/components/TrophyStack";
 import { calculateGameTrophies } from "@/lib/game-trophies";
@@ -181,6 +184,8 @@ export default function PartyGamePage() {
   const [error, setError] =
     useState("");
 
+  const resultScrollRef = useRef<HTMLDivElement>(null);
+  const rankingStageRef = useRef<HTMLDivElement>(null);
   const [rankingDataKey, setRankingDataKey] = useState("");
   const [reveal, setReveal] = useState({ key: "", count: 0 });
 
@@ -699,6 +704,25 @@ export default function PartyGamePage() {
     return () => timers.forEach(window.clearTimeout);
   }, [rankingReady, rankingRoundKey, rankingResults.length]);
 
+  // Keep the newest placement visible, even when a long list overflows.
+  // Only follow the reveal; after it ends the player can scroll freely.
+  useLayoutEffect(() => {
+    if (!rankingReady || !revealedRankingCount) return;
+    const scroller = resultScrollRef.current;
+    if (!scroller) return;
+    scroller.scrollTop = 0;
+    const stage = rankingStageRef.current;
+    const first = stage?.querySelector<HTMLElement>("[data-reveal-front]");
+    if (first) {
+      const viewport = scroller.getBoundingClientRect();
+      const card = first.getBoundingClientRect();
+      // On a very short screen or long question, prioritize the new reveal.
+      if (card.bottom > viewport.bottom && card.top > viewport.top) {
+        scroller.scrollTop = Math.max(0, card.top - viewport.top - 8);
+      }
+    }
+  }, [rankingReady, rankingRoundKey, revealedRankingCount]);
+
   async function submitAnswer(
     answer: string
   ) {
@@ -890,7 +914,8 @@ export default function PartyGamePage() {
       <div className="absolute bottom-10 right-10 h-40 w-40 rounded-full bg-cyan-200/30 blur-3xl" />
 
       {room && <HostMenu roomId={room.id} game="party" isHost={isHost} />}
-      <style>{`@keyframes podiumRise {0%{transform:scaleY(0)}75%{transform:scaleY(1.06)}100%{transform:scaleY(1)}} @keyframes podiumPlayer {0%{opacity:0;transform:translateY(10px)}100%{opacity:1;transform:translateY(0)}} .podium-rise{transform-origin:bottom;animation:podiumRise 340ms cubic-bezier(.2,.8,.25,1) both} .podium-player{animation:podiumPlayer 240ms ease-out 340ms both} @media(prefers-reduced-motion:reduce){.podium-rise,.podium-player{animation:none!important}} @keyframes partyWinnerImpact {0%{transform:scale(.92);filter:brightness(1.2)}65%{transform:scale(1.045)}100%{transform:scale(1.03)}} .party-winner-impact{animation:partyWinnerImpact 480ms ease-out both}@media(prefers-reduced-motion:reduce){.party-winner-impact{animation:none}}`}</style>
+      {room.is_test_room && isHost && <TestBotControls room={room} isHost={isHost} />}
+      <style>{`@keyframes partyRankLand{from{opacity:0;transform:translateY(-12px)}to{opacity:1;transform:translateY(0)}} .party-rank-land{animation:partyRankLand 260ms ease-out both} @media(prefers-reduced-motion:reduce){.party-rank-land{animation:none}} @keyframes podiumRise {0%{transform:scaleY(0)}75%{transform:scaleY(1.06)}100%{transform:scaleY(1)}} @keyframes podiumPlayer {0%{opacity:0;transform:translateY(10px)}100%{opacity:1;transform:translateY(0)}} .podium-rise{transform-origin:bottom;animation:podiumRise 340ms cubic-bezier(.2,.8,.25,1) both} .podium-player{animation:podiumPlayer 240ms ease-out 340ms both} @media(prefers-reduced-motion:reduce){.podium-rise,.podium-player{animation:none!important}} @keyframes partyWinnerImpact {0%{transform:scale(.92);filter:brightness(1.2)}65%{transform:scale(1.045)}100%{transform:scale(1.03)}} .party-winner-impact{animation:partyWinnerImpact 480ms ease-out both}@media(prefers-reduced-motion:reduce){.party-winner-impact{animation:none}}`}</style>
         {room.game_phase !==
           "finished" && !room.trophy_phase && (
           <p className="mb-2 shrink-0 text-sm font-bold text-sky-800 dark:text-sky-200">
@@ -925,7 +950,7 @@ export default function PartyGamePage() {
 
 
 
-        <div key={`${room.id}:${room.current_round}:${room.game_phase}:${Boolean(room.trophy_phase)}`} className={`min-h-0 flex-1 overflow-y-auto overscroll-contain px-2 pb-3 ${room.game_phase === "question" || (room.game_phase === "results" && !room.trophy_phase) ? "flex flex-col" : ""}`}>
+        <div ref={resultScrollRef} key={`${room.id}:${room.current_round}:${room.game_phase}:${Boolean(room.trophy_phase)}`} style={rankingReady && !rankingRevealComplete ? { overflowAnchor: "none" } : undefined} className={`min-h-0 flex-1 overflow-y-auto overscroll-contain px-2 pb-3 ${room.game_phase === "question" || (room.game_phase === "results" && !room.trophy_phase) ? "flex flex-col" : ""}`}>
         {room.game_phase ===
           "question" && (
           <>
@@ -1172,9 +1197,9 @@ export default function PartyGamePage() {
 
             {room.current_question_type ===
               "most_likely" && (
-              <div className="mt-3">
-                {rankingReady && (
-                  <div className="mb-3 grid grid-cols-3 items-end gap-2 pt-8">
+              <div ref={rankingStageRef} className="mt-3">
+                {rankingReady && revealedRankingCount > Math.max(0, rankingResults.length - 3) && (
+                  <div data-reveal-front className="mb-3 grid grid-cols-3 items-end gap-2 pt-8">
                     {[2, 1, 3].map(place => {
                       const result = rankingResults[place - 1];
                       const visible = result && revealedRanking.some(r => r.playerId === result.playerId);
@@ -1199,75 +1224,20 @@ export default function PartyGamePage() {
                   </div>
                 )}
                 <div className="space-y-2">
-                  { (rankingReady ? rankingResults.slice(3) : []).map((result) => {
-                    const originalPlacement =
-                      rankingResults.findIndex(
-                        (item) =>
-                          item.playerId === result.playerId
-                      ) + 1;
-
-                    const isWinner = originalPlacement === 1;
-                    const isSecond = originalPlacement === 2;
-                    const isThird = originalPlacement === 3;
-
+                  {rankingReady && rankingResults.slice(3).map((result, index) => {
+                    if (!revealedRanking.some(r => r.playerId === result.playerId)) return null;
+                    const placement = index + 4;
                     return (
-                      <div
-                        key={result.playerId}
-                        aria-hidden={!revealedRanking.some(r => r.playerId === result.playerId)}
-                        className={`${revealedRanking.some(r => r.playerId === result.playerId) ? "" : "invisible"} relative isolate rounded-3xl p-3 shadow-lg transition-all duration-500 ${isWinner ? "party-winner-impact " : ""}${
-                          isWinner
-                            ? "scale-[1.03] bg-gradient-to-r from-yellow-300 to-amber-400"
-                            : isSecond
-                              ? "bg-gradient-to-r from-slate-200 to-slate-300"
-                              : isThird
-                                ? "bg-gradient-to-r from-orange-200 to-orange-300"
-                                : "bg-white dark:bg-slate-800"
-                        }`}
-                      >
-                        {isWinner && <CelebrationBurst kind="stars" triggerKey={`${room.id}:${room.current_round}:${result.playerId}:winner`} />}
-                        <div className="relative z-10 flex items-center gap-3 sm:gap-4">
-                          <div
-                            className={`flex h-10 w-10 sm:h-12 sm:w-12 shrink-0 items-center justify-center rounded-full text-lg sm:text-xl font-black ${
-                              isWinner
-                                ? "bg-yellow-600 text-white"
-                                : isSecond
-                                  ? "bg-slate-500 text-white"
-                                  : isThird
-                                    ? "bg-orange-500 text-white"
-                                    : "bg-gradient-to-r from-sky-400 to-blue-500 text-white"
-                            }`}
-                          >
-                            {originalPlacement}
-                          </div>
-
-                          <div className="relative shrink-0">
-                            {isWinner && <Crown aria-label="Winner" className="absolute -top-7 left-1/2 z-10 h-8 w-8 -translate-x-1/2 -rotate-12 fill-amber-500 text-amber-800 drop-shadow-md" />}
-                            <PlayerAvatar name={result.name} src={avatarUrls[result.playerId]} size="md" />
-                          </div>
+                      <div key={result.playerId} data-reveal-front className="party-rank-land relative rounded-3xl bg-white p-3 shadow-lg dark:bg-slate-800">
+                        <div className="flex items-center gap-3 sm:gap-4">
+                          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-gradient-to-r from-sky-400 to-blue-500 text-lg font-black text-white sm:h-12 sm:w-12 sm:text-xl">{placement}</div>
+                          <div className="shrink-0"><PlayerAvatar name={result.name} src={avatarUrls[result.playerId]} size="md" /></div>
                           <div className="min-w-0 flex-1 text-left">
-                            <p className={`text-xs sm:text-sm font-black uppercase tracking-wide ${
-                              isWinner || isSecond || isThird
-                                ? "text-slate-700"
-                                : "text-slate-700 dark:text-slate-300"
-                            }`}>
-                              {isWinner ? "Most Likely" : `Rank #${originalPlacement}`}
-                            </p>
-                            <p className={`mt-1 break-words text-lg sm:text-2xl font-black leading-tight ${
-                              isWinner || isSecond || isThird
-                                ? "text-slate-900"
-                                : "text-slate-900 dark:text-slate-100"
-                            }`}>
-                              {result.name}
-                            </p>
+                            <p className="text-xs font-black uppercase tracking-wide text-slate-700 dark:text-slate-300 sm:text-sm">Rank #{placement}</p>
+                            <p className="mt-1 break-words text-lg font-black leading-tight text-slate-900 dark:text-slate-100 sm:text-2xl">{result.name}</p>
                           </div>
                         </div>
-                        <p className={`mt-1 text-right text-sm sm:text-base font-black ${
-                            isWinner || isSecond || isThird
-                              ? "text-violet-900"
-                              : "text-violet-900 dark:text-violet-300"
-                          }`}>
-                          Avg. #{result.averagePlacement.toFixed(1)}
-                        </p>
+                        <p className="mt-1 text-right text-sm font-black text-violet-900 dark:text-violet-300 sm:text-base">Avg. #{result.averagePlacement.toFixed(1)}</p>
                       </div>
                     );
                   })}

@@ -7,6 +7,7 @@ import {useRoomSync} from '@/lib/use-room-sync';
 import type {Room,Player} from '@/lib/types';
 import {useRoomAvatarUrls} from '@/lib/use-room-avatar-urls';
 import PlayerAvatar from '@/components/PlayerAvatar';
+import TestBotControls from "@/components/TestBotControls";
 import HostMenu from '@/components/HostMenu';
 import ConnectionStatus from '@/components/ConnectionStatus';
 import TrophyStack from '@/components/TrophyStack';
@@ -46,6 +47,7 @@ export default function SpotPage(){
  return <main className="relative flex h-dvh flex-col items-center overflow-hidden bg-gradient-to-br from-sky-300 via-sky-200 to-cyan-100 px-3 pt-16 pb-3 dark:from-slate-950 dark:via-slate-900 dark:to-indigo-950">
  <style>{`@keyframes spotFloat{0%,100%{transform:translateY(0)}50%{transform:translateY(-9px)}} @keyframes spotArrow{0%{transform:translate(110px,-110px);opacity:0}15%{opacity:1}60%,100%{transform:translate(0,0);opacity:1}} @keyframes spotHit{0%,55%{transform:scale(1)}70%{transform:scale(.91) rotate(-5deg)}85%{transform:scale(1.04)}100%{transform:scale(1)}} .spot-float{animation:spotFloat 2s ease-in-out infinite}.spot-arrow{animation:spotArrow 750ms ease-out both}.spot-hit{animation:spotHit 750ms ease-out both}@keyframes spotWave{0%,20%,100%{transform:translateY(0)}10%{transform:translateY(-4px)}} .spot-wave{animation:spotWave 2s ease-in-out infinite} @keyframes spotCorrect{0%,100%{transform:translateX(0)}20%,60%{transform:translateX(-4px)}40%,80%{transform:translateX(4px)}} .spot-correct{animation:spotCorrect 380ms ease-out both} .shot-slider::-webkit-slider-runnable-track{height:14px;border-radius:999px;background:#f9a8d4}.shot-slider::-webkit-slider-thumb{appearance:none;width:36px;height:36px;margin-top:-11px;border-radius:50%;background:#f43f5e;border:3px solid white;box-shadow:0 2px 6px #0003}.shot-slider::-moz-range-track{height:14px;border-radius:999px;background:#f9a8d4}.shot-slider::-moz-range-thumb{width:36px;height:36px;border-radius:50%;background:#f43f5e;border:3px solid white} @media(prefers-reduced-motion:reduce){.spot-float,.spot-arrow,.spot-hit,.spot-wave,.spot-correct{animation:none}}`}</style>
  <HostMenu roomId={room.id} game="on_the_spot" isHost={host}/>
+      {room.is_test_room && host && <TestBotControls room={room} isHost={host} />}
  {!room.trophy_phase&&<p className="mb-2 text-sm font-bold text-sky-800 dark:text-sky-200">Round {round} / {state.total}</p>}
  <section className="flex min-h-0 w-full max-w-2xl flex-1 flex-col rounded-3xl bg-white/80 p-3 text-center shadow-xl dark:bg-slate-900">
  <ConnectionStatus {...sync}/>
