@@ -28,7 +28,7 @@ export async function POST(request: NextRequest) {
     const { mode, bots, rounds, turns, speed, outcome, reveal, questionType } = body || {};
     const name = typeof body?.name === "string" ? body.name.trim() : "";
     if (!name || name.length > 30 || /^bot \d+$/i.test(name) ||
-        !["spicy","party","on_the_spot"].includes(mode) ||
+        !["spicy","party","on_the_spot","busted"].includes(mode) ||
         !Number.isInteger(bots) || bots < 2 || bots > 19 ||
         ![5,10,15,20].includes(rounds) || ![1,2,3].includes(turns) ||
         !["instant","random","slow","simultaneous"].includes(speed) ||

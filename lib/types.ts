@@ -48,7 +48,9 @@ export type Room = {
   test_game_session?: string | null;
   id: string;
   code: string;
-  selected_game: "spicy" | "party" | "truth_or_dare" | "fool_me_once" | "paranoia" | "on_the_spot" | null;
+  selected_game: "spicy" | "party" | "truth_or_dare" | "fool_me_once" | "paranoia" | "on_the_spot" | "busted" | null;
+  busted_rounds?: number;
+  busted_state?: import("./busted").BustedState;
   spot_turns?: number;
   spot_state?: { phase: "answer" | "guess" | "results"; subject: string; session: string; total: number; submitted: string[]; actual?: string; counts?: Record<string, number>; guesses?: { player_id: string; answer: string }[] };
   game_started: boolean;

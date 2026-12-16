@@ -4,7 +4,7 @@ import { useState } from "react";
 import { Crown, X, LogOut } from "lucide-react";
 import { supabase } from "@/lib/supabase";
 
-type Game = "spicy" | "party" | "truth_or_dare" | "paranoia" | "on_the_spot";
+type Game = "spicy" | "party" | "truth_or_dare" | "paranoia" | "on_the_spot" | "busted";
 
 export default function HostMenu({ roomId, game, isHost }: {
   roomId: string;
@@ -23,6 +23,11 @@ export default function HostMenu({ roomId, game, isHost }: {
     setBusy(true);
     setError("");
     try {
+      if (game === "busted") {
+        const { error } = await supabase.rpc("busted_action", { rid: roomId, cmd: "end" });
+        if (error) throw new Error(error.message);
+        setOpen(false); setConfirm(false); return;
+      }
       if (game === "on_the_spot") {
         const { error } = await supabase.rpc("spot_end", { rid: roomId });
         if (error) throw new Error(error.message);
