@@ -35,6 +35,7 @@ export type Player = {
 };
 
 export type TestConfig = {
+  rouletteOutcome?: "random" | "red" | "black" | "green";
   speed: "instant" | "random" | "slow" | "simultaneous";
   outcome: "random" | "unanimous" | "split";
   reveal: "normal" | "uncovered" | "anonymous";
@@ -48,7 +49,9 @@ export type Room = {
   test_game_session?: string | null;
   id: string;
   code: string;
-  selected_game: "spicy" | "party" | "truth_or_dare" | "fool_me_once" | "paranoia" | "on_the_spot" | "busted" | "wheel_of_secrets" | null;
+  selected_game: "spicy" | "party" | "truth_or_dare" | "fool_me_once" | "paranoia" | "on_the_spot" | "busted" | "wheel_of_secrets" | "red_or_black" | null;
+  red_black_rounds?: number;
+  red_black_state?: import("./red-or-black").RedBlackState;
   wheel_per?: number;
   wheel_state?: import("./wheel-of-secrets").WheelState;
   busted_rounds?: number;

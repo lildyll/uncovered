@@ -4,7 +4,7 @@ import { Flame, Crown, Eye, PawPrint, Users, Shield, Trophy, ArrowRight, Brain, 
 import type { GameTrophy, Player } from "@/lib/types";
 import PlayerAvatar from "@/components/PlayerAvatar";
 import CelebrationBurst from "@/components/CelebrationBurst";
-const icons = { evil_dealer: Crown, participation: Trophy, secret_keeper: Shield, ghost_magnet: Shuffle, loose_lips: Eye, risk_taker: Flame, open_book: Eye, high_roller: Crown, clueless: Brain, unpredictable: Shuffle, mind_reader: Eye, lone_wolf: PawPrint, people_pleaser: Users, most_exposed: Eye, under_the_radar: Shield, main_character: Crown, wild_card: PawPrint, most_exposed_alt: Eye };
+const icons = { bad_luck: Eye, hot_streak: Flame, lucky_charm: Crown, evil_dealer: Crown, participation: Trophy, secret_keeper: Shield, ghost_magnet: Shuffle, loose_lips: Eye, risk_taker: Flame, open_book: Eye, high_roller: Crown, clueless: Brain, unpredictable: Shuffle, mind_reader: Eye, lone_wolf: PawPrint, people_pleaser: Users, most_exposed: Eye, under_the_radar: Shield, main_character: Crown, wild_card: PawPrint, most_exposed_alt: Eye };
 export default function TrophyStack({ trophies, players, avatarUrls, isHost, busy, onReturn }: {
  trophies: GameTrophy[]; players: Player[]; avatarUrls: Record<string,string>; isHost: boolean; busy: boolean; onReturn: () => void;
 }) {

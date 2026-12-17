@@ -40,7 +40,9 @@ import { startSpot } from "@/lib/on-the-spot";
 
 import { startWheel } from "@/lib/wheel-of-secrets";
 import { startBusted } from "@/lib/busted";
+import { startRedBlack } from "@/lib/red-or-black";
 const games = [
+  { id: "red_or_black", name: "Red or Black", description: "Pick a side. Hope you are right.", icon: Spade },
   { id: "wheel_of_secrets", name: "Wheel of Secrets", description: "Give it a spin. Hope it is not you.", icon: Target },
   { id: "busted", name: "Busted", description: "Beat the dealer. Keep your secrets.", icon: Spade },
   {
@@ -76,9 +78,10 @@ const games = [
   { id: "on_the_spot", name: "On the Spot", description: "Guess what your friends really answered.", icon: Target },
 ] as const;
 
-type AvailableGame = "spicy" | "party" | "truth_or_dare" | "fool_me_once" | "paranoia" | "on_the_spot" | "busted" | "wheel_of_secrets";
+type AvailableGame = "spicy" | "party" | "truth_or_dare" | "fool_me_once" | "paranoia" | "on_the_spot" | "busted" | "wheel_of_secrets" | "red_or_black";
 
 function getGamePath(game: AvailableGame) {
+  if (game === "red_or_black") return "red-or-black";
   if (game === "wheel_of_secrets") return "wheel-of-secrets";
   if (game === "truth_or_dare") return "truth-or-dare";
   if (game === "fool_me_once") return "fool-me-once";
@@ -114,6 +117,7 @@ export default function HostPage() {
   const [isEnding, setIsEnding] = useState(false);
   const [kickingPlayerId, setKickingPlayerId] = useState<string | null>(null);
 
+  const [redRounds,setRedRounds] = useState(15);
   const [bustedRounds, setBustedRounds] = useState(5);
   const [wheelPer, setWheelPer] = useState(1);
   const [spotTurns, setSpotTurns] = useState(1);
@@ -123,7 +127,7 @@ export default function HostPage() {
 
   async function selectGame(game: AvailableGame) {
     if (!roomId || isSelecting || isStarting || isEnding) return;
-    if (testConfig && !["spicy", "party", "on_the_spot", "busted", "wheel_of_secrets"].includes(game)) return;
+    if (testConfig && !["spicy", "party", "on_the_spot", "busted", "wheel_of_secrets", "red_or_black"].includes(game)) return;
     setIsSelecting(true);
     setError("");
     try {
@@ -200,11 +204,12 @@ export default function HostPage() {
       setAftershock(snapshot.paranoia_aftershock_enabled ?? true);
       setSpotTurns(snapshot.spot_turns ?? 1);
       setWheelPer(snapshot.is_test_room ? snapshot.spot_turns ?? 1 : snapshot.wheel_per ?? 1);
+      setRedRounds(snapshot.is_test_room ? snapshot.game_total_rounds ?? 15 : snapshot.red_black_rounds ?? 15);
       setBustedRounds(snapshot.busted_rounds ?? 5);
     }
     const game = snapshot.selected_game as AvailableGame | null;
     if (!snapshot.game_started) setSelectedGame(games.some(entry => entry.id === game) && game ? game : "spicy");
-    if (snapshot.game_started && game && ["spicy", "party", "truth_or_dare", "fool_me_once", "paranoia", "on_the_spot", "busted", "wheel_of_secrets"].includes(game)) {
+    if (snapshot.game_started && game && ["spicy", "party", "truth_or_dare", "fool_me_once", "paranoia", "on_the_spot", "busted", "wheel_of_secrets", "red_or_black"].includes(game)) {
       router.replace(`/game/${getGamePath(game)}/${code}?name=${encodeURIComponent(hostName)}&playerId=${playerId || ""}&host=true`);
     }
   });
@@ -254,6 +259,7 @@ export default function HostPage() {
       const revealRounds = (total: number) => testConfig?.reveal === "uncovered"
         ? Array.from({length: total}, (_, i) => i + 1)
         : makeUncoveredRounds(total, frequency, effectiveAnonymous);
+      if (selectedGame === "red_or_black") await startRedBlack(roomId, players, redRounds);
       if (selectedGame === "wheel_of_secrets") await startWheel(roomId, wheelPer);
       if (selectedGame === "busted") await startBusted(roomId, players, bustedRounds);
       if (selectedGame === "on_the_spot") await startSpot(roomId, players, spotTurns, frequency, effectiveAnonymous, testConfig?.reveal === "uncovered");
@@ -415,6 +421,7 @@ export default function HostPage() {
 
           <div className="shrink-0 rounded-2xl bg-white/80 p-2 dark:bg-slate-900/85">
             {selectedGame === "wheel_of_secrets" && <div><p className="font-black">Questions per player</p><div className="grid grid-cols-3 gap-2">{[1,2,3].map(n=><button key={n} onClick={()=>setWheelPer(n)} className={`rounded-xl p-2 font-black ${n===wheelPer?"bg-blue-500 text-white":"bg-slate-200 text-slate-800"}`}>{n}</button>)}</div></div>}
+            {selectedGame === "red_or_black" && <div><p className="font-black">Rounds</p><div className="grid grid-cols-4 gap-2">{[5,10,15,20].map(n=><button key={n} onClick={()=>setRedRounds(n)} className={`rounded-xl p-2 font-black ${n===redRounds?"bg-blue-500 text-white":"bg-slate-200 text-slate-800"}`}>{n}</button>)}</div></div>}
             {selectedGame === "busted" && <div><p className="font-black">Hands</p><div className="grid grid-cols-4 gap-2">{[5,10,15,20].map(n=><button key={n} onClick={()=>setBustedRounds(n)} className={`rounded-xl p-2 font-black ${n===bustedRounds?"bg-blue-500 text-white":"bg-slate-200 text-slate-800"}`}>{n}</button>)}</div></div>}
             {selectedGame === "on_the_spot" && <div className="rounded-xl bg-white p-2 dark:bg-slate-800"><p className="text-sm font-black">Questions per player</p><div className="mt-2 grid grid-cols-3 gap-2">{[1,2,3].map(n => <button key={n} disabled={isStarting} onClick={()=>setSpotTurns(n)} className={`rounded-xl py-2 font-black ${spotTurns===n?"bg-blue-500 text-white":"bg-sky-100 text-blue-700 dark:bg-slate-700 dark:text-white"}`}>{n}</button>)}</div></div>}
             {(selectedGame === "spicy" || selectedGame === "party") && (
@@ -453,8 +460,8 @@ export default function HostPage() {
             <div className="space-y-4">
               {([false, true] as const).map(casino => {
                 const packGames = games.filter(game =>
-                  (game.id === "busted" || game.id === "wheel_of_secrets") === casino &&
-                  (!testConfig || ["spicy", "party", "on_the_spot", "busted", "wheel_of_secrets"].includes(game.id))
+                  (game.id === "red_or_black" || game.id === "busted" || game.id === "wheel_of_secrets") === casino &&
+                  (!testConfig || ["spicy", "party", "on_the_spot", "busted", "wheel_of_secrets", "red_or_black"].includes(game.id))
                 );
                 const PackIcon = casino ? Spade : Gamepad2;
                 if (!packGames.length) return null;
