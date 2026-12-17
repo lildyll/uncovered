@@ -13,7 +13,7 @@ export default function TestLabPage() {
   const [password, setPassword] = useState("");
   const [authorized, setAuthorized] = useState(false);
   const [authenticating, setAuthenticating] = useState(false);
-  const [name, setName] = useState("Tester");
+  const [name, setName] = useState("Dyll");
   const [rouletteOutcome,setRouletteOutcome]=useState("random");
   const [mode, setMode] = useState("party");
   const [bots, setBots] = useState(8);

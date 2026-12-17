@@ -11,7 +11,7 @@ import {
   Sparkles,
   Trophy,
   Users,
-  Ghost, Target, Spade,
+  Ghost, Target, Spade, Clover,
   X,
 } from "lucide-react";
 import { useRoomSync } from "@/lib/use-room-sync";
@@ -42,7 +42,7 @@ import { startWheel } from "@/lib/wheel-of-secrets";
 import { startBusted } from "@/lib/busted";
 import { startRedBlack } from "@/lib/red-or-black";
 const games = [
-  { id: "red_or_black", name: "Red or Black", description: "Pick a side. Hope you are right.", icon: Spade },
+  { id: "red_or_black", name: "Red or Black", description: "Pick a side. Hope you are right.", icon: Clover },
   { id: "wheel_of_secrets", name: "Wheel of Secrets", description: "Give it a spin. Hope it is not you.", icon: Target },
   { id: "busted", name: "Busted", description: "Beat the dealer. Keep your secrets.", icon: Spade },
   {
