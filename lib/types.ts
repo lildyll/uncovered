@@ -48,7 +48,9 @@ export type Room = {
   test_game_session?: string | null;
   id: string;
   code: string;
-  selected_game: "spicy" | "party" | "truth_or_dare" | "fool_me_once" | "paranoia" | "on_the_spot" | "busted" | null;
+  selected_game: "spicy" | "party" | "truth_or_dare" | "fool_me_once" | "paranoia" | "on_the_spot" | "busted" | "wheel_of_secrets" | null;
+  wheel_per?: number;
+  wheel_state?: import("./wheel-of-secrets").WheelState;
   busted_rounds?: number;
   busted_state?: import("./busted").BustedState;
   spot_turns?: number;
