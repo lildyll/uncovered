@@ -26,9 +26,10 @@ export async function POST(request: NextRequest) {
     if (error || !data.user) return NextResponse.json({ error: "Invalid session." }, { status: 401 });
     const body = await request.json();
     const { mode, bots, rounds, turns, speed, outcome, reveal, questionType } = body || {};
+    const rouletteOutcome = body?.rouletteOutcome ?? "random";
     const name = typeof body?.name === "string" ? body.name.trim() : "";
-    if (!name || name.length > 30 || /^bot \d+$/i.test(name) ||
-        !["spicy","party","on_the_spot","busted","wheel_of_secrets"].includes(mode) ||
+    if (!["random","red","black","green"].includes(rouletteOutcome) || !name || name.length > 30 || /^bot \d+$/i.test(name) ||
+        !["spicy","party","on_the_spot","busted","wheel_of_secrets","red_or_black"].includes(mode) ||
         !Number.isInteger(bots) || bots < 2 || bots > 19 ||
         ![5,10,15,20].includes(rounds) || ![1,2,3].includes(turns) ||
         !["instant","random","slow","simultaneous"].includes(speed) ||
@@ -43,7 +44,7 @@ export async function POST(request: NextRequest) {
       const { data: created, error: createError } = await admin.rpc("test_create_room", {
         p_code: code, p_user: data.user.id, p_name: name, p_mode: mode,
         p_bots: bots, p_rounds: rounds, p_turns: turns,
-        p_config: { speed, outcome, reveal, questionType },
+        p_config: { speed, outcome, reveal, questionType, rouletteOutcome },
       });
       if (!createError) return NextResponse.json(created);
       if (createError.code !== "23505" || !/code/i.test(createError.message)) throw new Error(createError.message);
