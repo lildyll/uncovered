@@ -450,21 +450,40 @@ export default function HostPage() {
               <Gamepad2 className="h-7 w-7 text-violet-400" />
               <h2 className="text-2xl font-black text-slate-800 dark:text-slate-100">Choose a Game</h2><button type="button" aria-label="Close game picker" onClick={() => pickerRef.current?.close()} className="ml-auto rounded-xl p-2"><X className="h-6 w-6" /></button>
             </div>
-            <div className="grid auto-rows-fr grid-cols-2 gap-3">
-              {games.filter(game => !testConfig || ["spicy", "party", "on_the_spot", "busted", "wheel_of_secrets"].includes(game.id)).map(game => {
-                const Icon = game.icon;
-                const isSelected = selectedGame === game.id;
+            <div className="space-y-4">
+              {([false, true] as const).map(casino => {
+                const packGames = games.filter(game =>
+                  (game.id === "busted" || game.id === "wheel_of_secrets") === casino &&
+                  (!testConfig || ["spicy", "party", "on_the_spot", "busted", "wheel_of_secrets"].includes(game.id))
+                );
+                const PackIcon = casino ? Spade : Gamepad2;
+                if (!packGames.length) return null;
                 return (
-                  <button key={game.id} type="button" aria-pressed={isSelected}
-                    disabled={isSelecting || isStarting || isEnding || !roomId}
-                    onClick={() => void selectGame(game.id)}
-                    className={`flex min-h-36 min-w-0 flex-col rounded-2xl p-3 text-left shadow-md transition disabled:cursor-not-allowed sm:p-4 ${isSelected ? "bg-gradient-to-r from-blue-600 to-sky-500 text-white ring-2 ring-blue-300" : "bg-white text-slate-700 dark:bg-slate-800 dark:text-slate-200"}`}>
-                    <div className="flex items-center gap-2">
-                      <Icon className={`h-8 w-8 shrink-0 ${isSelected ? "text-white" : "text-blue-500 dark:text-sky-300"}`} />
-                      <h3 className="min-w-0 break-words text-lg font-black leading-tight sm:text-xl">{game.name}</h3>
+                  <section key={casino ? "casino" : "classic"} className={`rounded-3xl border p-3 ${casino ? "border-amber-300 bg-emerald-100 dark:border-amber-800 dark:bg-emerald-950" : "border-violet-200 bg-violet-50 dark:border-violet-800 dark:bg-violet-950/50"}`}>
+                    <div className={`mb-3 flex items-center gap-2 ${casino ? "text-emerald-900 dark:text-amber-300" : "text-violet-800 dark:text-violet-200"}`}>
+                      <PackIcon className="h-6 w-6 shrink-0" />
+                      <h3 className="text-xl font-black">{casino ? "Casino Pack" : "Classic Pack"}</h3>
+                      <span className="ml-auto text-xs font-bold opacity-75">{packGames.length} games</span>
                     </div>
-                    <p className={`mt-2 text-sm font-medium leading-tight ${isSelected ? "text-white" : "text-slate-600 dark:text-slate-300"}`}>{game.description}</p>
-                  </button>
+                    <div className="grid auto-rows-fr grid-cols-2 gap-3">
+                      {packGames.map(game => {
+                        const Icon = game.icon;
+                        const isSelected = selectedGame === game.id;
+                        return (
+                          <button key={game.id} type="button" aria-pressed={isSelected}
+                            disabled={isSelecting || isStarting || isEnding || !roomId}
+                            onClick={() => void selectGame(game.id)}
+                            className={`flex min-h-36 min-w-0 flex-col rounded-2xl p-3 text-left shadow-md transition disabled:cursor-not-allowed sm:p-4 ${isSelected ? (casino ? "bg-gradient-to-r from-emerald-800 to-emerald-600 text-white ring-2 ring-amber-400" : "bg-gradient-to-r from-blue-600 to-sky-500 text-white ring-2 ring-blue-300") : "bg-white text-slate-700 dark:bg-slate-800 dark:text-slate-200"}`}>
+                            <div className="flex items-center gap-2">
+                              <Icon className={`h-8 w-8 shrink-0 ${isSelected ? (casino ? "text-amber-300" : "text-white") : (casino ? "text-emerald-700 dark:text-amber-300" : "text-blue-500 dark:text-sky-300")}`} />
+                              <h4 className="min-w-0 break-words text-lg font-black leading-tight sm:text-xl">{game.name}</h4>
+                            </div>
+                            <p className={`mt-2 text-sm font-medium leading-tight ${isSelected ? "text-white" : "text-slate-600 dark:text-slate-300"}`}>{game.description}</p>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </section>
                 );
               })}
             </div>
