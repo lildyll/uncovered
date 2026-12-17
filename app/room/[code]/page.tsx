@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
-import { Gamepad2, Users, Flame, PartyPopper, Sparkles, Ghost, Target, X } from "lucide-react";
+import { Gamepad2, Users, Flame, PartyPopper, Sparkles, Ghost, Target, Spade, X } from "lucide-react";
 import { useRoomSync } from "@/lib/use-room-sync";
 import ConnectionStatus from "@/components/ConnectionStatus";
 import { supabase } from "@/lib/supabase";
@@ -12,7 +12,7 @@ import LobbyTrophies from "@/components/LobbyTrophies";
 import PlayerAvatar from "@/components/PlayerAvatar";
 import { useRoomAvatarUrls } from "@/lib/use-room-avatar-urls";
 
-type AvailableGame = "spicy" | "party" | "truth_or_dare" | "fool_me_once" | "paranoia" | "on_the_spot";
+type AvailableGame = "spicy" | "party" | "truth_or_dare" | "fool_me_once" | "paranoia" | "on_the_spot" | "busted";
 
 function getGamePath(game: AvailableGame) {
   if (game === "truth_or_dare") return "truth-or-dare";
@@ -35,7 +35,7 @@ export default function RoomPage() {
   const [players, setPlayers] = useState<Player[]>([]);
   const avatarUrls = useRoomAvatarUrls(roomId, players);
   const [selectedGame, setSelectedGame] = useState<AvailableGame>("spicy");
-  const gameDisplay = { on_the_spot: { name: "On the Spot", icon: Target }, spicy: { name: "Spicy", icon: Flame }, party: { name: "Party Mode", icon: PartyPopper }, truth_or_dare: { name: "Truth or Dare", icon: Sparkles }, paranoia: { name: "Paranoia", icon: Ghost }, fool_me_once: { name: "Fool Me Once", icon: Gamepad2 } };
+  const gameDisplay = { busted: { name: "Busted", icon: Spade }, on_the_spot: { name: "On the Spot", icon: Target }, spicy: { name: "Spicy", icon: Flame }, party: { name: "Party Mode", icon: PartyPopper }, truth_or_dare: { name: "Truth or Dare", icon: Sparkles }, paranoia: { name: "Paranoia", icon: Ghost }, fool_me_once: { name: "Fool Me Once", icon: Gamepad2 } };
   const currentGame = gameDisplay[selectedGame];
   const CurrentGameIcon = currentGame.icon;
   const [error, setError] = useState("");
@@ -87,7 +87,7 @@ export default function RoomPage() {
     setError("");
     const game = snapshot.selected_game as AvailableGame | null;
     if (!snapshot.game_started) setSelectedGame(game && Object.prototype.hasOwnProperty.call(gameDisplay, game) ? game : "spicy");
-    if (snapshot.game_started && game && ["spicy", "party", "truth_or_dare", "fool_me_once", "paranoia", "on_the_spot"].includes(game)) {
+    if (snapshot.game_started && game && ["spicy", "party", "truth_or_dare", "fool_me_once", "paranoia", "on_the_spot", "busted"].includes(game)) {
       router.replace(`/game/${getGamePath(game)}/${code}?name=${encodeURIComponent(playerName)}&playerId=${playerId || ""}`);
     }
   });
