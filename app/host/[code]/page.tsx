@@ -38,8 +38,10 @@ import { useRoomAvatarUrls } from "@/lib/use-room-avatar-urls";
 
 import { startSpot } from "@/lib/on-the-spot";
 
+import { startWheel } from "@/lib/wheel-of-secrets";
 import { startBusted } from "@/lib/busted";
 const games = [
+  { id: "wheel_of_secrets", name: "Wheel of Secrets", description: "Give it a spin. Hope it is not you.", icon: Target },
   { id: "busted", name: "Busted", description: "Beat the dealer. Keep your secrets.", icon: Spade },
   {
     id: "spicy",
@@ -74,9 +76,10 @@ const games = [
   { id: "on_the_spot", name: "On the Spot", description: "Guess what your friends really answered.", icon: Target },
 ] as const;
 
-type AvailableGame = "spicy" | "party" | "truth_or_dare" | "fool_me_once" | "paranoia" | "on_the_spot" | "busted";
+type AvailableGame = "spicy" | "party" | "truth_or_dare" | "fool_me_once" | "paranoia" | "on_the_spot" | "busted" | "wheel_of_secrets";
 
 function getGamePath(game: AvailableGame) {
+  if (game === "wheel_of_secrets") return "wheel-of-secrets";
   if (game === "truth_or_dare") return "truth-or-dare";
   if (game === "fool_me_once") return "fool-me-once";
   if (game === "on_the_spot") return "on-the-spot";
@@ -112,14 +115,15 @@ export default function HostPage() {
   const [kickingPlayerId, setKickingPlayerId] = useState<string | null>(null);
 
   const [bustedRounds, setBustedRounds] = useState(5);
+  const [wheelPer, setWheelPer] = useState(1);
   const [spotTurns, setSpotTurns] = useState(1);
-  const canStart = players.length >= (selectedGame === "on_the_spot" ? 3 : 2);
+  const canStart = players.length >= (["on_the_spot", "wheel_of_secrets"].includes(selectedGame) ? 3 : 2);
   const currentGame = games.find(game => game.id === selectedGame) || games[0];
   const CurrentGameIcon = currentGame.icon;
 
   async function selectGame(game: AvailableGame) {
     if (!roomId || isSelecting || isStarting || isEnding) return;
-    if (testConfig && !["spicy", "party", "on_the_spot", "busted"].includes(game)) return;
+    if (testConfig && !["spicy", "party", "on_the_spot", "busted", "wheel_of_secrets"].includes(game)) return;
     setIsSelecting(true);
     setError("");
     try {
@@ -195,11 +199,12 @@ export default function HostPage() {
       setAnonymousOnly(snapshot.game_anonymous_only ?? false);
       setAftershock(snapshot.paranoia_aftershock_enabled ?? true);
       setSpotTurns(snapshot.spot_turns ?? 1);
+      setWheelPer(snapshot.is_test_room ? snapshot.spot_turns ?? 1 : snapshot.wheel_per ?? 1);
       setBustedRounds(snapshot.busted_rounds ?? 5);
     }
     const game = snapshot.selected_game as AvailableGame | null;
     if (!snapshot.game_started) setSelectedGame(games.some(entry => entry.id === game) && game ? game : "spicy");
-    if (snapshot.game_started && game && ["spicy", "party", "truth_or_dare", "fool_me_once", "paranoia", "on_the_spot", "busted"].includes(game)) {
+    if (snapshot.game_started && game && ["spicy", "party", "truth_or_dare", "fool_me_once", "paranoia", "on_the_spot", "busted", "wheel_of_secrets"].includes(game)) {
       router.replace(`/game/${getGamePath(game)}/${code}?name=${encodeURIComponent(hostName)}&playerId=${playerId || ""}&host=true`);
     }
   });
@@ -249,6 +254,7 @@ export default function HostPage() {
       const revealRounds = (total: number) => testConfig?.reveal === "uncovered"
         ? Array.from({length: total}, (_, i) => i + 1)
         : makeUncoveredRounds(total, frequency, effectiveAnonymous);
+      if (selectedGame === "wheel_of_secrets") await startWheel(roomId, wheelPer);
       if (selectedGame === "busted") await startBusted(roomId, players, bustedRounds);
       if (selectedGame === "on_the_spot") await startSpot(roomId, players, spotTurns, frequency, effectiveAnonymous, testConfig?.reveal === "uncovered");
       if (selectedGame === "spicy") {
@@ -408,6 +414,7 @@ export default function HostPage() {
           </div>
 
           <div className="shrink-0 rounded-2xl bg-white/80 p-2 dark:bg-slate-900/85">
+            {selectedGame === "wheel_of_secrets" && <div><p className="font-black">Questions per player</p><div className="grid grid-cols-3 gap-2">{[1,2,3].map(n=><button key={n} onClick={()=>setWheelPer(n)} className={`rounded-xl p-2 font-black ${n===wheelPer?"bg-blue-500 text-white":"bg-slate-200 text-slate-800"}`}>{n}</button>)}</div></div>}
             {selectedGame === "busted" && <div><p className="font-black">Hands</p><div className="grid grid-cols-4 gap-2">{[5,10,15,20].map(n=><button key={n} onClick={()=>setBustedRounds(n)} className={`rounded-xl p-2 font-black ${n===bustedRounds?"bg-blue-500 text-white":"bg-slate-200 text-slate-800"}`}>{n}</button>)}</div></div>}
             {selectedGame === "on_the_spot" && <div className="rounded-xl bg-white p-2 dark:bg-slate-800"><p className="text-sm font-black">Questions per player</p><div className="mt-2 grid grid-cols-3 gap-2">{[1,2,3].map(n => <button key={n} disabled={isStarting} onClick={()=>setSpotTurns(n)} className={`rounded-xl py-2 font-black ${spotTurns===n?"bg-blue-500 text-white":"bg-sky-100 text-blue-700 dark:bg-slate-700 dark:text-white"}`}>{n}</button>)}</div></div>}
             {(selectedGame === "spicy" || selectedGame === "party") && (
@@ -429,7 +436,7 @@ export default function HostPage() {
               }`}
             >
               <span className="flex items-center justify-center gap-3">
-                {isStarting ? "Starting..." : canStart ? "Start Game" : selectedGame === "on_the_spot" ? "Need 3 Players" : "Need 2 Players"}
+                {isStarting ? "Starting..." : canStart ? "Start Game" : ["on_the_spot", "wheel_of_secrets"].includes(selectedGame) ? "Need 3 Players" : "Need 2 Players"}
                 <ArrowRight className="h-6 w-6" />
               </span>
             </button>
@@ -444,7 +451,7 @@ export default function HostPage() {
               <h2 className="text-2xl font-black text-slate-800 dark:text-slate-100">Choose a Game</h2><button type="button" aria-label="Close game picker" onClick={() => pickerRef.current?.close()} className="ml-auto rounded-xl p-2"><X className="h-6 w-6" /></button>
             </div>
             <div className="grid auto-rows-fr grid-cols-2 gap-3">
-              {games.filter(game => !testConfig || ["spicy", "party", "on_the_spot", "busted"].includes(game.id)).map(game => {
+              {games.filter(game => !testConfig || ["spicy", "party", "on_the_spot", "busted", "wheel_of_secrets"].includes(game.id)).map(game => {
                 const Icon = game.icon;
                 const isSelected = selectedGame === game.id;
                 return (
