@@ -49,7 +49,8 @@ export type Room = {
   test_game_session?: string | null;
   id: string;
   code: string;
-  selected_game: "spicy" | "party" | "truth_or_dare" | "fool_me_once" | "paranoia" | "on_the_spot" | "busted" | "wheel_of_secrets" | "red_or_black" | null;
+  selected_game: "spicy" | "party" | "truth_or_dare" | "fool_me_once" | "paranoia" | "on_the_spot" | "busted" | "wheel_of_secrets" | "red_or_black" | "undercover" | null;
+  undercover_state?: import("./undercover").UndercoverState;
   red_black_rounds?: number;
   red_black_state?: import("./red-or-black").RedBlackState;
   wheel_per?: number;
