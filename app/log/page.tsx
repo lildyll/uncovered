@@ -18,8 +18,8 @@ type GameHistory = {
   unanimous_rounds: number;
   status: "completed" | "ended_early" | "interrupted";
 };
-const modes: { key: Game; label: string; color: string; pack: "classic" | "casino" | "game"; icon: typeof Gamepad2 }[] = [
-  {key:"undercover",pack:"game",icon:Ghost,label:"Undercover",color:"bg-indigo-600"},
+const modes: { key: Game; label: string; color: string; pack: "classic" | "casino" | "arcade"; icon: typeof Gamepad2 }[] = [
+  {key:"undercover",pack:"arcade",icon:Ghost,label:"Undercover",color:"bg-indigo-600"},
   { key: "red_or_black", pack: "casino", icon: Diamond, label: "Red or Black", color: "bg-rose-600" },
   { key: "wheel_of_secrets", pack: "casino", icon: Target, label: "Wheel of Secrets", color: "bg-amber-500" },
   { key: "busted", pack: "casino", icon: Spade, label: "Busted", color: "bg-emerald-600" },
@@ -40,18 +40,19 @@ function StatsGhost({ className = "" }: { className?: string }) {
   </svg>;
 }
 
-function PackPodium({ pack, games }: { pack: "classic" | "casino" | "game"; games: GameHistory[] }) {
+function PackPodium({ pack, games }: { pack: "classic" | "casino" | "arcade"; games: GameHistory[] }) {
   const casino = pack === "casino";
+  const arcade = pack === "arcade";
   const counts = new Map<Game, number>();
   for (const game of games) counts.set(game.game, (counts.get(game.game) || 0) + 1);
   const ranked = modes.filter(m => m.pack === pack).map(m => ({ ...m, count: counts.get(m.key) || 0 }))
     .sort((a, b) => b.count - a.count || a.label.localeCompare(b.label));
   const total = ranked.reduce((n, m) => n + m.count, 0);
   const top = ranked.filter(m => m.count > 0).slice(0, 3);
-  const PackIcon = casino ? Spade : Gamepad2;
-  return <section className={`overflow-hidden rounded-[28px] border p-3 shadow-xl sm:p-5 ${casino ? "border-amber-400/60 bg-gradient-to-br from-emerald-800 to-emerald-950 text-white" : "border-violet-300 bg-gradient-to-br from-indigo-700 to-violet-950 text-white"}`}>
-    <div className="flex items-center gap-2"><PackIcon className={casino ? "text-amber-300" : "text-violet-200"}/><h2 className="text-lg font-black sm:text-xl">Top {casino ? "Casino" : pack==="game" ? "Game Pack" : "Classic"} Games</h2></div>
-    <p className="mt-1 text-xs font-semibold text-white/80">{fmt(total)} games played in this pack</p>
+  const PackIcon = casino ? Spade : arcade ? Gamepad2 : PartyPopper;
+  return <section className={`overflow-hidden rounded-[28px] border p-3 shadow-xl sm:p-5 ${casino ? "border-amber-400/60 bg-gradient-to-br from-emerald-800 to-emerald-950 text-white" : arcade ? "border-fuchsia-400 bg-gradient-to-br from-purple-700 to-fuchsia-950 text-white" : "border-sky-300 bg-gradient-to-br from-blue-600 to-blue-950 text-white"}`}>
+    <div className="flex items-center gap-2"><PackIcon className={casino ? "text-amber-300" : arcade ? "text-pink-200" : "text-sky-200"}/><h2 className="text-lg font-black sm:text-xl">Top {casino ? "Casino" : arcade ? "Arcade" : "Classic"} Games</h2></div>
+    <p className="mt-1 text-xs font-semibold text-white/80">{fmt(total)} {total === 1 ? "game" : "games"} played in this pack</p>
     {top.length === 0 ? <p className="py-12 text-center text-sm font-bold text-white/80">No games played yet.</p> : <div className="mt-5 grid grid-cols-3 items-end gap-1.5 sm:gap-2">
       {[1,0,2].map(rank => {
         const mode = top[rank];
@@ -144,7 +145,7 @@ export default function GameLogPage() {
               </div>)}
             </section>
             <div className="mb-3 mt-8 flex items-center gap-2"><Trophy className="text-amber-500"/><h2 className="text-2xl font-black">The Leaderboards</h2></div>
-            <div className="grid gap-4 sm:grid-cols-2"><PackPodium pack="classic" games={games}/><PackPodium pack="casino" games={games}/><PackPodium pack="game" games={games}/></div>
+            <div className="grid gap-4 sm:grid-cols-2"><PackPodium pack="classic" games={games}/><PackPodium pack="casino" games={games}/><PackPodium pack="arcade" games={games}/></div>
             <section className="mt-6 rounded-[32px] border border-white/50 bg-white/75 p-6 shadow-xl dark:border-slate-700 dark:bg-slate-800/90">
               <h2 className="text-2xl font-black">Recent Games</h2>
               <p className="mt-1 text-sm font-medium text-slate-500 dark:text-slate-400">Only anonymous summaries are shown.</p>
