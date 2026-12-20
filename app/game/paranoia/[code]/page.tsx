@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { Eye, HelpCircle, Send, Shuffle, Sparkles } from "lucide-react";
 import { useRoomSync } from "@/lib/use-room-sync";
@@ -44,6 +44,8 @@ export default function ParanoiaPage() {
   const assignedTargetId = stage === 2 && playerId ? room?.paranoia_assignments?.[playerId] : null;
   const assignedTargetName = players.find(p => p.id === assignedTargetId)?.name || "another player";
   const [hasSubmitted, setHasSubmitted] = useState(false);
+  const confirmedSetup = useRef(new Set<string>());
+  const activeSetup = useRef("");
   const [submittedCount, setSubmittedCount] = useState(0);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isSpinning, setIsSpinning] = useState(false);
@@ -80,12 +82,14 @@ export default function ParanoiaPage() {
     }
 
     const loaded = (data || []).filter(q => (q.stage || 1) === currentStage);
+    const setupKey = `${roomId}:${currentStage}`;
+    if (activeSetup.current !== setupKey) return;
     setQuestions(loaded);
     setSubmittedCount(new Set(loaded.map(q => q.author_player_id)).size);
 
     if (playerId) {
       setHasSubmitted(
-        loaded.some((question) => question.author_player_id === playerId)
+        confirmedSetup.current.has(setupKey) || loaded.some((question) => question.author_player_id === playerId)
       );
     }
   }, [playerId]);
@@ -109,8 +113,8 @@ export default function ParanoiaPage() {
   }, []);
 
   const applyRoomState = useCallback(async (nextRoom: Room) => {
+    activeSetup.current = `${nextRoom.id}:${nextRoom.paranoia_stage === 2 ? 2 : 1}`;
     setRoom(nextRoom);
-    setError("");
 
     if (nextRoom.game_phase === "lobby" && !nextRoom.game_started) {
       if (isHost) {
@@ -269,8 +273,9 @@ export default function ParanoiaPage() {
     if (insertError) {
       setError(insertError.message);
     } else {
-      setHasSubmitted(true);
-      setQuestionText("");
+      const setupKey = `${room.id}:${stage}`;
+      confirmedSetup.current.add(setupKey);
+      if (activeSetup.current === setupKey) {setHasSubmitted(true);setQuestionText("");}
     }
 
     setIsSubmitting(false);
@@ -505,6 +510,7 @@ export default function ParanoiaPage() {
               <>
                 <textarea
                   value={questionText}
+                  disabled={isSubmitting}
                   onChange={(event) => setQuestionText(event.target.value)}
                   rows={5}
                   placeholder="Who is the most annoying person here?"

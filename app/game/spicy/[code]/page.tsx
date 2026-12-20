@@ -124,6 +124,8 @@ export default function SpicyGamePage() {
   const [results, setResults] = useState<Result[]>([]);
   const [voteCount, setVoteCount] = useState<VoteCount | null>(null);
   const activeVoteRound = useRef("");
+  const initializedQuestion = useRef("");
+  const submitLock = useRef(false);
   const voteReadSequence = useRef(0);
   const [selectedAnswer, setSelectedAnswer] =
     useState<string | null>(null);
@@ -227,7 +229,6 @@ export default function SpicyGamePage() {
       activeVoteRound.current = newRoom.game_phase === "question" && newRoom.game_started
         ? voteRoundKey(newRoom) : "";
       setRoom(newRoom);
-      setError("");
 
       if (
         newRoom.game_phase === "lobby" &&
@@ -251,6 +252,10 @@ export default function SpicyGamePage() {
       }
 
       if (newRoom.game_phase === "question") {
+        const questionKey = voteRoundKey(newRoom);
+        if (initializedQuestion.current === questionKey) return;
+        initializedQuestion.current = questionKey;
+        setError("");
         setIsAdvancing(false);
         setResults([]);
         setSelectedAnswer(null);
@@ -336,7 +341,7 @@ export default function SpicyGamePage() {
         ? previous : { key, count, sequence });
     }
 
-    if ((count || 0) >= players.length) {
+    if (activeVoteRound.current === key && (count || 0) >= players.length) {
       const { error: updateError } = await supabase
         .from("rooms")
         .update({
@@ -386,7 +391,7 @@ export default function SpicyGamePage() {
       !playerId ||
       !answer ||
       selectedAnswer ||
-      isSubmitting
+      isSubmitting || submitLock.current
     ) {
       if (!playerId) {
         setError(
@@ -399,9 +404,12 @@ export default function SpicyGamePage() {
       return;
     }
 
+    const submittedKey = voteRoundKey(room);
+    submitLock.current = true;
     setIsSubmitting(true);
     setError("");
 
+    try {
     const { error: answerError } = await supabase
       .from("spicy_answers")
       .upsert(
@@ -418,14 +426,18 @@ export default function SpicyGamePage() {
 
     if (answerError) {
       setError(answerError.message);
-      setIsSubmitting(false);
       return;
     }
 
-    setSelectedAnswer(answer);
-    setIsSubmitting(false);
+    if (activeVoteRound.current === submittedKey) setSelectedAnswer(answer);
 
     await checkIfEveryoneAnswered();
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : "Could not save your answer. Try again.");
+    } finally {
+      submitLock.current = false;
+      setIsSubmitting(false);
+    }
   }
 
   const totalRounds = room?.game_total_rounds || 20;

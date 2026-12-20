@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
 import {
   ArrowRight,
@@ -77,9 +77,11 @@ export default function TruthOrDarePage() {
   const [prompt, setPrompt] = useState("");
   const [targetPlayerId, setTargetPlayerId] = useState("");
   const [setupStage, setSetupStage] = useState<TruthOrDareItemType | "done">("truth");
+  const setupStageRef = useRef<TruthOrDareItemType | "done">("truth");
   const [setupCompletedCount, setSetupCompletedCount] = useState(0);
 
   const [answerText, setAnswerText] = useState("");
+  const loadedItem = useRef("");
   const [hasAnswered, setHasAnswered] = useState(false);
   const [answerProgress, setAnswerProgress] = useState<{ item: string; count: number } | null>(null);
   const [revealedAnswers, setRevealedAnswers] = useState<RevealedAnswer[]>([]);
@@ -152,13 +154,13 @@ export default function TruthOrDarePage() {
 
       const mine = currentPlayerId ? submissions.get(currentPlayerId) : undefined;
       const nextStage = SETUP_STAGES.find((stage) => !mine?.has(stage)) || "done";
-      setSetupStage((previous) => {
-        if (previous !== nextStage) {
-          setPrompt("");
-          setTargetPlayerId("");
-        }
-        return nextStage;
-      });
+      const index = (stage: TruthOrDareItemType | "done") => stage === "done" ? SETUP_STAGES.length : SETUP_STAGES.indexOf(stage);
+      if (index(nextStage) > index(setupStageRef.current)) {
+        setupStageRef.current = nextStage;
+        setSetupStage(nextStage);
+        setPrompt("");
+        setTargetPlayerId("");
+      }
     },
     []
   );
@@ -173,6 +175,7 @@ export default function TruthOrDarePage() {
         return;
       }
 
+      if (loadedItem.current === currentRoom.truth_or_dare_current_item_id) return;
       const { data, error: itemError } = await getTruthOrDareItem(
         currentRoom.truth_or_dare_current_item_id
       );
@@ -182,6 +185,7 @@ export default function TruthOrDarePage() {
         return;
       }
 
+      loadedItem.current = data.id;
       setCurrentItem(data);
       setAnswerText("");
       setHasAnswered(false);
@@ -256,7 +260,6 @@ export default function TruthOrDarePage() {
   const applyRoomState = useCallback(
     async (nextRoom: Room) => {
       setRoom(nextRoom);
-      setError("");
 
       if (nextRoom.game_phase === "lobby" && !nextRoom.game_started) {
         if (isHost) {
@@ -494,7 +497,11 @@ export default function TruthOrDarePage() {
       return;
     }
 
-    setSetupStage(stage === "truth" ? "dare" : stage === "dare" ? "everyone" : "done");
+    const nextStage = stage === "truth" ? "dare" : stage === "dare" ? "everyone" : "done";
+    if (setupStageRef.current === stage) {
+      setupStageRef.current = nextStage;
+      setSetupStage(nextStage);
+    }
     setPrompt("");
     setTargetPlayerId("");
     setIsSubmitting(false);
@@ -651,6 +658,7 @@ export default function TruthOrDarePage() {
               <>
                 <textarea
                   value={prompt}
+                  disabled={isSubmitting}
                   onChange={(event) => setPrompt(event.target.value)}
                   rows={5}
                   placeholder={
@@ -668,6 +676,7 @@ export default function TruthOrDarePage() {
                     <label className="mb-2 block font-black text-slate-600 dark:text-slate-300">This is for:</label>
                     <select
                       value={targetPlayerId}
+                      disabled={isSubmitting}
                       onChange={(event) => setTargetPlayerId(event.target.value)}
                       className="w-full rounded-2xl bg-white dark:bg-slate-800 px-4 py-4 text-lg font-bold text-slate-800 dark:text-slate-100 shadow-md outline-none"
                     >
@@ -789,6 +798,7 @@ export default function TruthOrDarePage() {
                       <>
                         <textarea
                           value={answerText}
+                          disabled={isSubmitting}
                           onChange={(event) => setAnswerText(event.target.value)}
                           rows={4}
                           placeholder="Type your answer..."

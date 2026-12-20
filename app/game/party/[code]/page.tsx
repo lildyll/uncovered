@@ -179,6 +179,8 @@ export default function PartyGamePage() {
 
   const [voteCount, setVoteCount] = useState<VoteCount | null>(null);
   const activeVoteRound = useRef("");
+  const initializedQuestion = useRef("");
+  const submitLock = useRef(false);
   const voteReadSequence = useRef(0);
   const [selectedAnswer, setSelectedAnswer] =
     useState<string | null>(null);
@@ -476,7 +478,6 @@ export default function PartyGamePage() {
       activeVoteRound.current = nextRoom.game_phase === "question" && nextRoom.game_started
         ? voteRoundKey(nextRoom) : "";
       setRoom(nextRoom);
-      setError("");
 
       if (
         nextRoom.game_phase === "lobby" &&
@@ -502,6 +503,10 @@ export default function PartyGamePage() {
       if (
         nextRoom.game_phase === "question"
       ) {
+        const questionKey = voteRoundKey(nextRoom);
+        if (initializedQuestion.current === questionKey) return;
+        initializedQuestion.current = questionKey;
+        setError("");
         setIsAdvancing(false);
         setRankingDataKey("");
         setReveal({ key: "", count: 0 });
@@ -657,7 +662,7 @@ export default function PartyGamePage() {
       }
 
       if (
-        (count || 0) >= players.length
+        activeVoteRound.current === key && (count || 0) >= players.length
       ) {
         const { error: updateError } =
           await supabase
@@ -752,7 +757,7 @@ export default function PartyGamePage() {
       !room ||
       !playerId ||
       selectedAnswer ||
-      isSubmitting
+      isSubmitting || submitLock.current
     ) {
       if (!playerId) {
         setError(
@@ -762,9 +767,12 @@ export default function PartyGamePage() {
       return;
     }
 
+    const submittedKey = voteRoundKey(room);
+    submitLock.current = true;
     setIsSubmitting(true);
     setError("");
 
+    try {
     const { error: answerError } =
       await supabase
         .from("party_answers")
@@ -784,14 +792,18 @@ export default function PartyGamePage() {
 
     if (answerError) {
       setError(answerError.message);
-      setIsSubmitting(false);
       return;
     }
 
-    setSelectedAnswer(answer);
-    setIsSubmitting(false);
+    if (activeVoteRound.current === submittedKey) setSelectedAnswer(answer);
 
     await checkIfEveryoneAnswered();
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : "Could not save your answer. Try again.");
+    } finally {
+      submitLock.current = false;
+      setIsSubmitting(false);
+    }
   }
 
   const totalRounds = room?.game_total_rounds || 20;
