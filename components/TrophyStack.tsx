@@ -2,12 +2,12 @@
 
 import { useEffect, useId, useState } from "react";
 import { useSearchParams } from "next/navigation";
-import { Flame, Crown, Eye, PawPrint, Users, Shield, Trophy, ArrowRight, Brain, Shuffle, Forward, Ticket, Bomb, ChevronDown, FastForward, Sparkles } from "lucide-react";
+import { Flame, Crown, Eye, PawPrint, Users, Shield, Trophy, ArrowRight, Brain, Shuffle, Forward, Ticket, Bomb, ChevronDown, FastForward, Sparkles, Heart, HeartCrack, Handshake } from "lucide-react";
 import type { GameTrophy, Player } from "@/lib/types";
 import PlayerAvatar from "@/components/PlayerAvatar";
 import CelebrationBurst from "@/components/CelebrationBurst";
 
-const icons = { fearless: Flame, professional_dodger: Forward, troublemaker: Bomb, pass_hoarder: Ticket, firefighter: Shield, detective: Eye, usual_suspect: Users, master_of_deception: Crown, bad_luck: Eye, hot_streak: Flame, lucky_charm: Crown, evil_dealer: Crown, participation: Trophy, secret_keeper: Shield, ghost_magnet: Shuffle, loose_lips: Eye, risk_taker: Flame, open_book: Eye, high_roller: Crown, clueless: Brain, unpredictable: Shuffle, mind_reader: Eye, lone_wolf: PawPrint, people_pleaser: Users, most_exposed: Eye, under_the_radar: Shield, main_character: Crown, wild_card: PawPrint, most_exposed_alt: Eye };
+const icons = { trust_issues: Shield, faithful_friend: Handshake, backstabber: HeartCrack, too_innocent: Heart, fearless: Flame, professional_dodger: Forward, troublemaker: Bomb, pass_hoarder: Ticket, firefighter: Shield, detective: Eye, usual_suspect: Users, master_of_deception: Crown, bad_luck: Eye, hot_streak: Flame, lucky_charm: Crown, evil_dealer: Crown, participation: Trophy, secret_keeper: Shield, ghost_magnet: Shuffle, loose_lips: Eye, risk_taker: Flame, open_book: Eye, high_roller: Crown, clueless: Brain, unpredictable: Shuffle, mind_reader: Eye, lone_wolf: PawPrint, people_pleaser: Users, most_exposed: Eye, under_the_radar: Shield, main_character: Crown, wild_card: PawPrint, most_exposed_alt: Eye };
 const themes = [
   { panel: "border-amber-300 bg-amber-50 dark:border-amber-700 dark:bg-amber-950/60", icon: "bg-amber-200 text-amber-900 dark:bg-amber-900 dark:text-amber-200", title: "text-amber-900 dark:text-amber-200" },
   { panel: "border-violet-300 bg-violet-50 dark:border-violet-700 dark:bg-violet-950/60", icon: "bg-violet-200 text-violet-900 dark:bg-violet-900 dark:text-violet-200", title: "text-violet-900 dark:text-violet-200" },

@@ -3,10 +3,10 @@
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import UncoveredLogo from "@/components/UncoveredLogo";
-import { ArrowLeft, BarChart3, Eye, Gamepad2, Layers3, Users, Sparkles, Flame, PartyPopper, Ghost, Target, Spade, Crown, Trophy, Shield, Diamond, Forward } from "lucide-react";
+import { ArrowLeft, BarChart3, Eye, Gamepad2, Layers3, Users, Sparkles, Flame, PartyPopper, Ghost, Target, Spade, Crown, Trophy, Shield, Diamond, Forward, HeartHandshake } from "lucide-react";
 import { supabase } from "@/lib/supabase";
 
-type Game = "spicy" | "party" | "paranoia" | "truth_or_dare" | "on_the_spot" | "busted" | "wheel_of_secrets" | "red_or_black" | "undercover" | "pass_that";
+type Game = "spicy" | "party" | "paranoia" | "truth_or_dare" | "on_the_spot" | "busted" | "wheel_of_secrets" | "red_or_black" | "undercover" | "pass_that" | "trust_fall";
 type GameHistory = {
   id: string;
   game: Game;
@@ -19,6 +19,7 @@ type GameHistory = {
   status: "completed" | "ended_early" | "interrupted";
 };
 const modes: { key: Game; label: string; color: string; pack: "classic" | "casino" | "arcade"; icon: typeof Gamepad2 }[] = [
+  {key:"trust_fall",pack:"arcade",icon:HeartHandshake,label:"Trust Fall",color:"bg-sky-600"},
   {key:"pass_that",pack:"arcade",icon:Forward,label:"Pass That!",color:"bg-orange-500"},
   {key:"undercover",pack:"arcade",icon:Ghost,label:"Undercover",color:"bg-indigo-600"},
   { key: "red_or_black", pack: "casino", icon: Diamond, label: "Red or Black", color: "bg-rose-600" },

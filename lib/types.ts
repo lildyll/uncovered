@@ -35,6 +35,7 @@ export type Player = {
 };
 
 export type TestConfig = {
+  trustBehavior?: "random" | "trust" | "protect" | "one" | "mixed";
   passBehavior?: "random" | "pass" | "heat" | "answer";
   rouletteOutcome?: "random" | "red" | "black" | "green";
   speed: "instant" | "random" | "slow" | "simultaneous";
@@ -50,7 +51,9 @@ export type Room = {
   test_game_session?: string | null;
   id: string;
   code: string;
-  selected_game: "spicy" | "party" | "truth_or_dare" | "fool_me_once" | "paranoia" | "on_the_spot" | "busted" | "wheel_of_secrets" | "red_or_black" | "undercover" | "pass_that" | null;
+  selected_game: "spicy" | "party" | "truth_or_dare" | "fool_me_once" | "paranoia" | "on_the_spot" | "busted" | "wheel_of_secrets" | "red_or_black" | "undercover" | "pass_that" | "trust_fall" | null;
+  trust_fall_per?: number;
+  trust_fall_state?: import("./trust-fall").TrustFallState | null;
   pass_that_per?: number;
   pass_that_state?: import("./pass-that").PassThatState | null;
   undercover_state?: import("./undercover").UndercoverState;
