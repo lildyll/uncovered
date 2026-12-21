@@ -11,7 +11,7 @@ import {
   Sparkles,
   Trophy,
   Users,
-  Ghost, Target, Spade, Clover,
+  Ghost, Target, Spade, Clover, Forward,
   X,
 } from "lucide-react";
 import { useRoomSync } from "@/lib/use-room-sync";
@@ -42,7 +42,9 @@ import { startWheel } from "@/lib/wheel-of-secrets";
 import { startBusted } from "@/lib/busted";
 import { startRedBlack } from "@/lib/red-or-black";
 import {startUndercover} from "@/lib/undercover";
+import {startPassThat} from "@/lib/pass-that";
 const games = [
+  {id:"pass_that",name:"Pass That!",description:"Answer it or pass it clockwise. Take the heat!",icon:Forward},
   {id:"undercover",name:"Undercover",description:"Different question. Same answers. Find the imposter.",icon:Ghost},
   { id: "red_or_black", name: "Red or Black", description: "Pick a side. Hope you are right.", icon: Clover },
   { id: "wheel_of_secrets", name: "Wheel of Secrets", description: "Give it a spin. Hope it is not you.", icon: Target },
@@ -80,9 +82,10 @@ const games = [
   { id: "on_the_spot", name: "On the Spot", description: "Guess what your friends really answered.", icon: Target },
 ] as const;
 
-type AvailableGame = "spicy" | "party" | "truth_or_dare" | "fool_me_once" | "paranoia" | "on_the_spot" | "busted" | "wheel_of_secrets" | "red_or_black" | "undercover";
+type AvailableGame = "spicy" | "party" | "truth_or_dare" | "fool_me_once" | "paranoia" | "on_the_spot" | "busted" | "wheel_of_secrets" | "red_or_black" | "undercover" | "pass_that";
 
 function getGamePath(game: AvailableGame) {
+  if (game === "pass_that") return "pass-that";
   if (game === "red_or_black") return "red-or-black";
   if (game === "wheel_of_secrets") return "wheel-of-secrets";
   if (game === "truth_or_dare") return "truth-or-dare";
@@ -121,15 +124,16 @@ export default function HostPage() {
 
   const [redRounds,setRedRounds] = useState(15);
   const [bustedRounds, setBustedRounds] = useState(5);
+  const [passPer, setPassPer] = useState(2);
   const [wheelPer, setWheelPer] = useState(1);
   const [spotTurns, setSpotTurns] = useState(1);
-  const canStart = players.length >= (["on_the_spot", "wheel_of_secrets", "undercover"].includes(selectedGame) ? 3 : 2);
+  const canStart = players.length >= (["on_the_spot", "wheel_of_secrets", "undercover", "pass_that"].includes(selectedGame) ? 3 : 2);
   const currentGame = games.find(game => game.id === selectedGame) || games[0];
   const CurrentGameIcon = currentGame.icon;
 
   async function selectGame(game: AvailableGame) {
     if (!roomId || isSelecting || isStarting || isEnding) return;
-    if (testConfig && !["spicy", "party", "on_the_spot", "busted", "wheel_of_secrets", "red_or_black", "undercover"].includes(game)) return;
+    if (testConfig && !["spicy", "party", "on_the_spot", "busted", "wheel_of_secrets", "red_or_black", "undercover", "pass_that"].includes(game)) return;
     setIsSelecting(true);
     setError("");
     try {
@@ -205,13 +209,14 @@ export default function HostPage() {
       setAnonymousOnly(snapshot.game_anonymous_only ?? false);
       setAftershock(snapshot.paranoia_aftershock_enabled ?? true);
       setSpotTurns(snapshot.spot_turns ?? 1);
+      setPassPer(snapshot.pass_that_per ?? (snapshot.is_test_room ? snapshot.spot_turns ?? 2 : 2));
       setWheelPer(snapshot.is_test_room ? snapshot.spot_turns ?? 1 : snapshot.wheel_per ?? 1);
       setRedRounds(snapshot.is_test_room ? snapshot.game_total_rounds ?? 15 : snapshot.red_black_rounds ?? 15);
       setBustedRounds(snapshot.busted_rounds ?? 5);
     }
     const game = snapshot.selected_game as AvailableGame | null;
     if (!snapshot.game_started) setSelectedGame(games.some(entry => entry.id === game) && game ? game : "spicy");
-    if (snapshot.game_started && game && ["spicy", "party", "truth_or_dare", "fool_me_once", "paranoia", "on_the_spot", "busted", "wheel_of_secrets", "red_or_black", "undercover"].includes(game)) {
+    if (snapshot.game_started && game && ["spicy", "party", "truth_or_dare", "fool_me_once", "paranoia", "on_the_spot", "busted", "wheel_of_secrets", "red_or_black", "undercover", "pass_that"].includes(game)) {
       router.replace(`/game/${getGamePath(game)}/${code}?name=${encodeURIComponent(hostName)}&playerId=${playerId || ""}&host=true`);
     }
   });
@@ -261,6 +266,7 @@ export default function HostPage() {
       const revealRounds = (total: number) => testConfig?.reveal === "uncovered"
         ? Array.from({length: total}, (_, i) => i + 1)
         : makeUncoveredRounds(total, frequency, effectiveAnonymous);
+      if (selectedGame === "pass_that") await startPassThat(roomId,passPer);
       if (selectedGame === "undercover") await startUndercover(roomId,players);
       if (selectedGame === "red_or_black") await startRedBlack(roomId, players, redRounds);
       if (selectedGame === "wheel_of_secrets") await startWheel(roomId, wheelPer);
@@ -423,6 +429,7 @@ export default function HostPage() {
           </div>
 
           <div className="shrink-0 rounded-2xl bg-white/80 p-2 dark:bg-slate-900/85">
+            {selectedGame === "pass_that" && <div className="rounded-xl bg-white p-2 dark:bg-slate-800"><p className="text-sm font-black">Questions per player</p><div className="mt-2 grid grid-cols-3 gap-2">{[1,2,3].map(n=><button key={n} type="button" disabled={isStarting} aria-pressed={n===passPer} onClick={()=>setPassPer(n)} className={`rounded-xl py-2 font-black ${n===passPer?"bg-fuchsia-600 text-white":"bg-fuchsia-100 text-fuchsia-800 dark:bg-slate-700 dark:text-white"}`}>{n}</button>)}</div><p className="mt-1 text-xs font-semibold opacity-70">3 passes each · no scores</p></div>}
             {selectedGame === "wheel_of_secrets" && <div><p className="font-black">Questions per player</p><div className="grid grid-cols-3 gap-2">{[1,2,3].map(n=><button key={n} onClick={()=>setWheelPer(n)} className={`rounded-xl p-2 font-black ${n===wheelPer?"bg-blue-500 text-white":"bg-slate-200 text-slate-800"}`}>{n}</button>)}</div></div>}
             {selectedGame === "red_or_black" && <div><p className="font-black">Rounds</p><div className="grid grid-cols-4 gap-2">{[5,10,15,20].map(n=><button key={n} onClick={()=>setRedRounds(n)} className={`rounded-xl p-2 font-black ${n===redRounds?"bg-blue-500 text-white":"bg-slate-200 text-slate-800"}`}>{n}</button>)}</div></div>}
             {selectedGame === "busted" && <div><p className="font-black">Hands</p><div className="grid grid-cols-4 gap-2">{[5,10,15,20].map(n=><button key={n} onClick={()=>setBustedRounds(n)} className={`rounded-xl p-2 font-black ${n===bustedRounds?"bg-blue-500 text-white":"bg-slate-200 text-slate-800"}`}>{n}</button>)}</div></div>}
@@ -446,7 +453,7 @@ export default function HostPage() {
               }`}
             >
               <span className="flex items-center justify-center gap-3">
-                {isStarting ? "Starting..." : canStart ? "Start Game" : ["on_the_spot", "wheel_of_secrets", "undercover"].includes(selectedGame) ? "Need 3 Players" : "Need 2 Players"}
+                {isStarting ? "Starting..." : canStart ? "Start Game" : ["on_the_spot", "wheel_of_secrets", "undercover", "pass_that"].includes(selectedGame) ? "Need 3 Players" : "Need 2 Players"}
                 <ArrowRight className="h-6 w-6" />
               </span>
             </button>
@@ -469,8 +476,8 @@ export default function HostPage() {
                 const casino=pack==="casino";
                 const arcade=pack==="arcade";
                 const packGames = games.filter(game =>
-                  (game.id === "undercover" ? "arcade" : (game.id === "red_or_black" || game.id === "busted" || game.id === "wheel_of_secrets") ? "casino" : "classic") === pack &&
-                  (!testConfig || ["spicy", "party", "on_the_spot", "busted", "wheel_of_secrets", "red_or_black", "undercover"].includes(game.id))
+                  ((game.id === "undercover" || game.id === "pass_that") ? "arcade" : (game.id === "red_or_black" || game.id === "busted" || game.id === "wheel_of_secrets") ? "casino" : "classic") === pack &&
+                  (!testConfig || ["spicy", "party", "on_the_spot", "busted", "wheel_of_secrets", "red_or_black", "undercover", "pass_that"].includes(game.id))
                 );
                 const PackIcon = casino ? Spade : arcade ? Gamepad2 : PartyPopper;
                 if (!packGames.length) return null;
