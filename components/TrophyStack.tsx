@@ -15,7 +15,7 @@ const themes = [
   { panel: "border-emerald-300 bg-emerald-50 dark:border-emerald-700 dark:bg-emerald-950/60", icon: "bg-emerald-200 text-emerald-900 dark:bg-emerald-900 dark:text-emerald-200", title: "text-emerald-900 dark:text-emerald-200" },
   { panel: "border-sky-300 bg-sky-50 dark:border-sky-700 dark:bg-sky-950/60", icon: "bg-sky-200 text-sky-900 dark:bg-sky-900 dark:text-sky-200", title: "text-sky-900 dark:text-sky-200" },
 ];
-const AWARD_MS = 1450;
+const AWARD_MS = 2000;
 type Props = { trophies: GameTrophy[]; players: Player[]; avatarUrls: Record<string,string>; isHost: boolean; busy: boolean; onReturn: () => void };
 
 // Group ties without duplicating a player's award. Keep the server's order.
