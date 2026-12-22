@@ -57,9 +57,9 @@ export default function UncoveredLogo({ className = "" }: UncoveredLogoProps) {
       `}</style>
       <span aria-hidden="true" className="relative isolate inline-flex items-baseline">
         {/* The peek window is decorative and never changes the logo's layout. */}
-        <span className="pointer-events-none absolute uncovered-logo-letter bottom-[-0.02em] left-[-0.43em] z-0 block h-[0.86em] w-[0.88em]">
-          <svg viewBox="0 0 180 145" className="uncovered-logo-ghost block h-full w-full" aria-hidden="true">
-            <path d="M30 124V72a60 60 0 0 1 120 0v52q-10 15-25 0-17 15-35 0-18 15-35 0-15 15-25 0Z" fill="white" stroke="#a78bfa" strokeWidth="5" strokeLinejoin="round" />
+        <span className="pointer-events-none absolute uncovered-logo-letter bottom-[-0.02em] left-[-0.43em] z-0 block h-[1.02em] w-[0.88em]">
+          <svg viewBox="0 0 180 180" className="uncovered-logo-ghost block h-full w-full" aria-hidden="true">
+            <path d="M30 145V72a60 60 0 0 1 120 0v73q-10 19-25 0-17 19-35 0-18 19-35 0-15 19-25 0Z" fill="white" stroke="#a78bfa" strokeWidth="5" strokeLinejoin="round" />
             <g className="uncovered-logo-eyes" fill="#4c1d95">
               <ellipse cx="70" cy="59" rx="7" ry="10" />
               <ellipse cx="110" cy="59" rx="7" ry="10" />

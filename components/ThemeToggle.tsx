@@ -2,6 +2,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { usePathname } from "next/navigation";
 import { Moon, Sun } from "lucide-react";
 
 type Theme = "light" | "dark";
@@ -34,6 +35,7 @@ function applyTheme(theme: Theme) {
 }
 
 export default function ThemeToggle() {
+  const pathname = usePathname();
   const [theme, setTheme] = useState<Theme>("light");
   const [ready, setReady] = useState(false);
 
@@ -42,10 +44,11 @@ export default function ThemeToggle() {
       "(prefers-color-scheme: dark)"
     );
 
-    // On first load, use the device's theme.
-    const initialTheme: Theme = media.matches
-      ? "dark"
-      : "light";
+    // Restore the manual preference, otherwise follow the device.
+    let stored: string | null = null;
+    try { stored = localStorage.getItem(STORAGE_KEY); } catch {}
+    const initialTheme: Theme = stored === "dark" || stored === "light"
+      ? stored : media.matches ? "dark" : "light";
 
     applyTheme(initialTheme);
     setTheme(initialTheme);
@@ -59,7 +62,7 @@ export default function ThemeToggle() {
         : "light";
 
       // Clear the previous manual override.
-      localStorage.removeItem(STORAGE_KEY);
+      try { localStorage.removeItem(STORAGE_KEY); } catch {}
 
       applyTheme(nextTheme);
       setTheme(nextTheme);
@@ -78,11 +81,14 @@ export default function ThemeToggle() {
 
     // Remember the manual selection until the
     // device's appearance changes.
-    localStorage.setItem(STORAGE_KEY, nextTheme);
+    try { localStorage.setItem(STORAGE_KEY, nextTheme); } catch {}
 
     applyTheme(nextTheme);
     setTheme(nextTheme);
   }
+
+  // Keep theme synchronization mounted on every route.
+  if (pathname !== "/" || !ready) return null;
 
   return (
     <button
@@ -99,7 +105,7 @@ export default function ThemeToggle() {
           ? "Switch to light mode"
           : "Switch to dark mode"
       }
-      className="fixed right-3 top-[calc(0.75rem+env(safe-area-inset-top))] z-50 rounded-full border border-white/30 bg-white/80 p-3 text-slate-700 shadow-lg backdrop-blur-md transition hover:scale-105 dark:bg-slate-800 dark:text-yellow-300"
+      className="fixed right-4 bottom-[calc(1rem+env(safe-area-inset-bottom))] z-50 rounded-full border border-white/30 bg-white/80 p-3 text-slate-700 shadow-lg backdrop-blur-md transition hover:scale-105 dark:bg-slate-800 dark:text-yellow-300"
     >
       {theme === "dark" ? (
         <Moon className="h-5 w-5" />
