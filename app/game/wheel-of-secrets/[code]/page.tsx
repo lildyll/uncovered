@@ -17,7 +17,7 @@ import {GamePolishStyles,VoteProgress} from '@/components/GamePolish';
 import {useRoomAvatarUrls} from '@/lib/use-room-avatar-urls';
 const labels:Record<string,string>={double:'Double Trouble',jackpot:'Jackpot',choice:"Dealer's Choice"};
 const colors=['#be123c','#2563eb','#059669','#7c3aed','#db2777','#b45309','#0891b2'];
-const SPIN_MS=4500;
+const SPIN_MS=3000;
 const LAND_HOLD_MS=350;
 function Wheel({entries,landed,spinAt,localStart,spinning=false,who,avatars}:{entries:WheelEntry[];landed?:string;spinAt?:number;localStart?:number;spinning?:boolean;who:(p:string)=>string;avatars:Record<string,string>}){
  // Keep the server's weights and selected ID; only change visual ordering.
