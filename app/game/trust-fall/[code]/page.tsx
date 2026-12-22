@@ -17,6 +17,7 @@ import ResultCelebration from '@/components/ResultCelebration';
 import { GamePolishStyles, VoteProgress } from '@/components/GamePolish';
 
 const REVEAL_MS=4000;
+const REVEAL_HOLD_MS=2000;
 const questions=['What is your most embarrassing habit?','What is a small lie you have told a friend?','What is your worst first date story?','What is your most irrational fear?','What is a guilty pleasure you never admit?'];
 const replies=['I once forgot someone’s name right after meeting them.','I pretended to know a song.','I still think about an awkward conversation from years ago.','I have definitely made up an excuse to stay home.'];
 const labels={perfect:'PERFECT TRUST!',broken:'TRUST BROKEN!',mutual:'GROUP BETRAYAL!'};
@@ -43,13 +44,25 @@ function Waiting({message,answered,total}:{message:string;answered:number;total:
     <VoteProgress answered={answered} total={total}/>
   </div>;
 }
-function HeartScene({outcome,at,roster,choices,who,avatars}:{outcome:TrustOutcome;at:number;roster:string[];choices:TrustFallState['choices'];who:(p:string)=>string;avatars:Record<string,string>}){
-  const [progress,setProgress]=useState(()=>Math.min(1,Math.max(0,(Date.now()-at)/REVEAL_MS)));
+function HeartScene({outcome,onComplete,roster,choices,who,avatars}:{outcome:TrustOutcome;onComplete:()=>void;roster:string[];choices:TrustFallState['choices'];who:(p:string)=>string;avatars:Record<string,string>}){
+  const [progress,setProgress]=useState(0);
   const clipPrefix=useId();
-  useEffect(()=>{let frame=0;const reduced=window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    function tick(){const t=reduced?1:Math.min(1,Math.max(0,(Date.now()-at)/REVEAL_MS));setProgress(t);if(t<1)frame=requestAnimationFrame(tick);}
-    tick();return()=>cancelAnimationFrame(frame);
-  },[at]);
+  const completeRef=useRef(onComplete);
+  completeRef.current=onComplete;
+  useEffect(()=>{
+    let frame=0;
+    const start=performance.now();
+    const reduced=window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const duration=reduced?0:REVEAL_MS;
+    function tick(now:number){
+      const elapsed=Math.max(0,now-start);
+      setProgress(duration===0?1:Math.min(1,elapsed/duration));
+      if(elapsed<duration+REVEAL_HOLD_MS)frame=requestAnimationFrame(tick);
+      else completeRef.current();
+    }
+    frame=requestAnimationFrame(tick);
+    return()=>cancelAnimationFrame(frame);
+  },[]);
   const clamp=(v:number)=>Math.max(0,Math.min(1,v));
   const n=roster.length, radius=137, avatarR=n>14?13:n>9?17:23;
   const nodes=roster.map((p,i)=>{
@@ -125,8 +138,9 @@ export default function TrustFallPage(){
   const latest=useRef({room,s,round,key,paused,refresh:sync.reconnect});latest.current={room,s,round,key,paused,refresh:sync.reconnect};
   const locks=useRef(new Set<string>()),retryQuestion=useRef<{key:string;body:string;count:number}|null>(null),bodyRef=useRef<HTMLDivElement>(null);
   useEffect(()=>{setDraft('');setError('');retryQuestion.current=null;bodyRef.current?.scrollTo({top:0});},[key]);
-  const deadline=s?.deadline??null,revealAt=s?.revealAt??null;
-  useEffect(()=>{const until=deadline??(revealAt===null?null:revealAt+REVEAL_MS);if(until===null)return;let timer:number;const tick=()=>{const t=Date.now();setNow(t);if(t>=until)window.clearInterval(timer);};timer=window.setInterval(tick,100);tick();return()=>window.clearInterval(timer);},[deadline,revealAt]);
+  const deadline=s?.deadline??null;
+  const [completedReveal,setCompletedReveal]=useState('');
+  useEffect(()=>{const until=deadline;if(until===null)return;let timer:number;const tick=()=>{const t=Date.now();setNow(t);if(t>=until)window.clearInterval(timer);};timer=window.setInterval(tick,100);tick();return()=>window.clearInterval(timer);},[deadline]);
   const local=saved?.key===key?saved:null;
   const count=Math.max(s?.counts[id]??0,local?.count??0),done=Boolean(s?.submitted.includes(id)||local?.done),decided=Boolean(s?.decided.includes(id)||local?.choice);
   const busy=pending?.key===key;
@@ -174,7 +188,7 @@ export default function TrustFallPage(){
   const who=(p:string)=>players.find(x=>x.id===p)?.name||'Player';
   const eligible=s.roster.includes(id),setup=s.phase==='setup',answer=s.phase==='answer',decision=s.phase==='decision',results=s.phase==='results';
   const setupDone=count>=s.per,remaining=deadline===null?0:Math.max(0,deadline-(now||Date.now())),expired=deadline!==null&&remaining<=0;
-  const showResults=results&&(revealAt===null||(now||Date.now())>=revealAt+REVEAL_MS);
+  const showResults=results&&completedReveal===roundKey;
   const trusters=s.roster.filter(p=>s.choices[p]==='trust'),protectors=s.roster.filter(p=>s.choices[p]==='protect');
   const input=<textarea value={draft} onChange={e=>setDraft(e.target.value)} disabled={busy||!eligible} maxLength={setup?300:500} placeholder={setup?'What is something you would never admit?':'Type your private answer here…'} className="min-h-28 w-full flex-1 resize-none rounded-2xl border-2 border-sky-300 bg-white p-3 text-base outline-none focus:ring-2 focus:ring-sky-400 dark:border-sky-700 dark:bg-slate-800 sm:text-lg"/>;
   return <main className="flex h-dvh flex-col items-center overflow-hidden bg-gradient-to-br from-sky-100 via-blue-100 to-rose-100 px-2 pb-[max(.5rem,env(safe-area-inset-bottom))] pt-16 text-slate-900 dark:from-slate-950 dark:via-indigo-950 dark:to-rose-950 dark:text-white sm:px-3">
@@ -205,7 +219,7 @@ export default function TrustFallPage(){
               <div className="flex items-center justify-center gap-1 rounded-xl bg-emerald-100 p-2 text-sm font-black text-emerald-800 dark:bg-emerald-950 dark:text-emerald-200"><Lock size={16}/>{!eligible?'Watching this round':local?.choice?`You chose ${local.choice==='trust'?'Trust':'Protect'}.`:'Answer locked!'}</div>
               {decided||!eligible?<Waiting message="Waiting for choices..." answered={s.decided.length} total={s.roster.length}/>:<div className="flex flex-1 flex-col items-center justify-center gap-2"><svg viewBox="0 0 180 180" className="tf-float h-20 w-20" aria-hidden="true"><GhostArt mood="closed"/></svg><h3 className="text-xl font-black">Trust the group?</h3><VoteProgress answered={s.decided.length} total={s.roster.length}/></div>}
             </>}
-            {results&&s.outcome&&(!showResults?<div className="flex flex-1 flex-col items-center justify-center gap-2"><HeartScene key={`heart:${roundKey}`} outcome={s.outcome} at={revealAt??Date.now()} roster={s.roster} choices={s.choices} who={who} avatars={avatars}/></div>:<>
+            {results&&s.outcome&&(!showResults?<div className="flex flex-1 flex-col items-center justify-center gap-2"><HeartScene key={`heart:${roundKey}`} outcome={s.outcome} onComplete={()=>setCompletedReveal(roundKey)} roster={s.roster} choices={s.choices} who={who} avatars={avatars}/></div>:<>
               <div className={`tf-pop relative isolate rounded-2xl p-3 text-white ${colors[s.outcome]}`}>
                 {s.outcome==='perfect'&&<CelebrationBurst kind="confetti" triggerKey={`trust:${roundKey}`}/>}
                 {s.outcome==='perfect'?<HeartHandshake className="mx-auto mb-1 h-8 w-8"/>:s.outcome==='mutual'?<ShieldAlert className="mx-auto mb-1 h-8 w-8"/>:<HeartCrack className="mx-auto mb-1 h-8 w-8"/>}
