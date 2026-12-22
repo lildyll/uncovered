@@ -4,7 +4,7 @@ import { supabase } from "@/lib/supabase";
 import type { Room } from "@/lib/types";
 
 // Realtime notifications are hints. Serialize authoritative reads and application.
-export function useRoomSync(code: string, apply: (room: Room) => Promise<void>) {
+export function useRoomSync(code: string, apply: (room: Room) => Promise<void>, safetyPollMs = 15000) {
   const callback = useRef(apply);
   useEffect(() => { callback.current = apply; }, [apply]);
   const [status, setStatus] = useState<"loading" | "connected" | "reconnecting">("loading");
@@ -73,13 +73,13 @@ export function useRoomSync(code: string, apply: (room: Room) => Promise<void>) 
     window.addEventListener("online", wake); window.addEventListener("focus", wake);
     window.addEventListener("offline", offline); document.addEventListener("visibilitychange", wake);
     // Low-frequency safety net; identical snapshots never reset gameplay.
-    const interval = window.setInterval(wake, 15000);
+    const interval = window.setInterval(wake, safetyPollMs);
     request();
     return () => { disposed = true; window.clearTimeout(timer); window.clearInterval(interval);
       if (channel) void supabase.removeChannel(channel);
       window.removeEventListener("online", wake); window.removeEventListener("focus", wake);
       window.removeEventListener("offline", offline); document.removeEventListener("visibilitychange", wake);
     };
-  }, [code]);
+  }, [code, safetyPollMs]);
   return { status, message, reconnect: () => retry.current() };
 }
