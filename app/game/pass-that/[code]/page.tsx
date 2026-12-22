@@ -1,7 +1,7 @@
 "use client";
 import {useEffect,useRef,useState,useId} from 'react';
 import {useParams,useSearchParams} from 'next/navigation';
-import {ArrowRight,Flame,Forward,Ticket,MessageCircle,PenLine,Check,Timer} from 'lucide-react';
+import {Flame,Forward,Ticket,MessageCircle,PenLine,Check,Timer} from 'lucide-react';
 import {useRoomSync} from '@/lib/use-room-sync';
 import {useGameRoster} from '@/lib/use-game-roster';
 import {useRoomAvatarUrls} from '@/lib/use-room-avatar-urls';
@@ -11,7 +11,6 @@ import HostMenu from '@/components/HostMenu';
 import ConnectionStatus from '@/components/ConnectionStatus';
 import PlayerAvatar from '@/components/PlayerAvatar';
 import TrophyStack from '@/components/TrophyStack';
-import ResultCelebration from '@/components/ResultCelebration';
 import CelebrationBurst from '@/components/CelebrationBurst';
 import {GamePolishStyles,VoteProgress} from '@/components/GamePolish';
 
@@ -20,6 +19,11 @@ const secondary='rounded-xl border border-slate-300 bg-white/80 px-3 py-2 text-x
 const palette=['#2563eb','#7c3aed','#db2777','#059669','#d97706','#0891b2'];
 const DECISION_MS=10000;
 const SETUP_PER_MS=45000;
+// Three quick beats, followed by a short GO! hold before the host advances.
+const ROUND_BEAT_MS=650;
+const ROUND_GO_HOLD_MS=850;
+const ROUND_TRANSITION_MS=ROUND_BEAT_MS*3+ROUND_GO_HOLD_MS;
+const ROUND_LABELS=['3','2','1','GO!'] as const;
 const fmt=(n:number)=>Math.max(0,Math.ceil(n/1000));
 const contextKey=(s:PassThatState,round:number)=>`${s.session}:${round}:${s.phase}:${s.turn}`;
 type GhostProps={hot?:boolean;peek?:boolean;drop?:boolean};
@@ -106,7 +110,7 @@ export default function PassThatPage(){
     return()=>window.clearTimeout(timer);
   },[lapPopup]);
 
-  useEffect(()=>{if(s?.phase==='decision'||s?.phase==='answer')bodyRef.current?.scrollTo({top:0,behavior:'auto'});},[key]);
+  useEffect(()=>{if(s?.phase==='decision'||s?.phase==='answer'||s?.phase==='results')bodyRef.current?.scrollTo({top:0,behavior:'auto'});},[key]);
   const locks=useRef(new Set<string>());const questionRetry=useRef<{key:string;body:string;count:number}|null>(null);
   useEffect(()=>{setDraft('');setError('');questionRetry.current=null;},[key]);
   // Do not render the previous turn's clock on a newly received deadline.
@@ -129,6 +133,36 @@ export default function PassThatPage(){
     }catch(e){if(latest.current.key===key)setError(e instanceof Error?e.message:'Action failed. Try again.');}
     finally{locks.current.delete(key);setPending(p=>p===key?'':p);latest.current.refresh();}
   }
+  // Keep the results phase for server-side statistics, but use it as a short
+  // local countdown instead of an Uncovered screen. Only the host advances.
+  // The key is stable across duplicate room snapshots and changes every round.
+  const transitionKey=s?.phase==='results'&&!room?.trophy_phase?key:'';
+  const [transition,setTransition]=useState<{key:string;step:number;retrying:boolean}|null>(null);
+  useEffect(()=>{
+    if(!transitionKey)return;
+    let stopped=false,retryTimer:number|undefined;
+    setTransition({key:transitionKey,step:0,retrying:false});
+    const steps=[1,2,3].map(step=>window.setTimeout(()=>{
+      if(!stopped)setTransition({key:transitionKey,step,retrying:false});
+    },step*ROUND_BEAT_MS));
+    async function advance(){
+      const cur=latest.current;
+      if(stopped||cur.key!==transitionKey||!cur.room||!cur.s||cur.room.trophy_phase||cur.s.phase!=='results')return;
+      try{
+        await passAction(cur.room.id,cur.s,cur.round,'next');
+      }catch{
+        // A stale or failed request cannot advance a different round: the RPC
+        // validates session, round, phase and turn under its room row lock.
+        if(!stopped&&latest.current.key===transitionKey&&!latest.current.room?.trophy_phase){
+          setTransition({key:transitionKey,step:3,retrying:true});
+          retryTimer=window.setTimeout(advance,1000);
+        }
+      }finally{latest.current.refresh();}
+    }
+    const advanceTimer=host?window.setTimeout(advance,ROUND_TRANSITION_MS):undefined;
+    return()=>{stopped=true;steps.forEach(t=>window.clearTimeout(t));window.clearTimeout(advanceTimer);window.clearTimeout(retryTimer);};
+  },[transitionKey,host]);
+  const transitionStep=transition&&transition.key===transitionKey?transition.step:0;
   // The host drives deadline transitions, independently of local input and bots.
   useEffect(()=>{
     if(!host||!s||timedDeadline===null||room?.trophy_phase)return;
@@ -159,6 +193,7 @@ export default function PassThatPage(){
   const input=<textarea value={draft} onChange={e=>setDraft(e.target.value)} disabled={busy||expired} maxLength={300} placeholder="Write a question for the group…" className="min-h-28 w-full flex-1 resize-none rounded-2xl border-2 border-fuchsia-300 bg-white p-3 text-lg outline-none focus:ring-2 focus:ring-fuchsia-400 dark:border-fuchsia-700 dark:bg-slate-800"/>;
   return <main className="flex h-dvh flex-col items-center overflow-hidden bg-gradient-to-br from-orange-100 via-pink-100 to-violet-200 px-2 pb-[max(.5rem,env(safe-area-inset-bottom))] pt-16 sm:px-3 text-slate-900 dark:from-slate-950 dark:via-fuchsia-950 dark:to-violet-950 dark:text-white">
     <GamePolishStyles/><style>{`@keyframes ptFloat{50%{transform:translateY(-5px) rotate(5deg)}}.pt-float{animation:ptFloat 2s ease-in-out infinite}@keyframes ptWave{10%{transform:translateY(-4px)}20%,100%{transform:none}}.pt-wave{animation:ptWave 2s infinite}@keyframes ptRing{50%{opacity:.15}}.pt-ring{animation:ptRing 1s ease-in-out infinite}@keyframes ptFire{0%,100%{transform:scale(.9) rotate(-5deg);opacity:.8}50%{transform:scale(1.12) rotate(5deg);opacity:1}}.pt-fire{animation:ptFire .8s ease-in-out infinite}@keyframes ptHeat{50%{box-shadow:0 0 20px #f9731666}}.pt-hot{animation:ptHeat 1s ease-in-out infinite}@keyframes ptSweat{0%{transform:translateY(-3px);opacity:0}40%{opacity:1}100%{transform:translateY(13px);opacity:0}}.pt-sweat{animation:ptSweat 1.1s infinite}@keyframes ptPop{from{opacity:0;transform:translateY(8px) scale(.92)}to{opacity:1;transform:none}}.pt-pop{animation:ptPop .4s ease-out both}@keyframes ptTicket{0%{transform:rotate(-8deg) scale(1.15);opacity:1;clip-path:inset(0)}45%{transform:rotate(9deg) scale(.85);clip-path:polygon(0 0,100% 0,100% 42%,52% 45%,48% 60%,0 58%)}100%{transform:none;opacity:.7;clip-path:inset(0)}}.pt-ticket-spent{animation:ptTicket .45s ease-out}@keyframes ptReward{from{transform:translateY(12px) scale(.6);opacity:0}to{transform:none;opacity:1}}.pt-reward{animation:ptReward .5s ease-out both}@keyframes ptDropCard{0%{transform:none;opacity:1}20%{transform:translateY(-4px) rotate(-7deg)}100%{transform:translateY(50px) rotate(22deg);opacity:0}}.pt-drop-card{transform-box:fill-box;transform-origin:center;animation:ptDropCard .7s ease-in both}@keyframes ptArrive{from{transform:translateX(-30px) rotate(-12deg);opacity:.4}to{transform:none;opacity:1}}.pt-arrive{animation:ptArrive .7s ease-out both}.pt-svg-ghost{transform-box:fill-box;transform-origin:center}.pt-seat{transition:transform .7s cubic-bezier(.2,.8,.2,1),opacity .4s ease}.pt-question{max-height:24dvh;overflow-y:auto;overscroll-behavior:contain}@media(prefers-reduced-motion:reduce){.pt-arrive,.pt-drop-card{animation:none!important}.pt-seat{transition:none!important}.pt-float,.pt-wave,.pt-ring,.pt-fire,.pt-hot,.pt-sweat,.pt-pop,.pt-ticket-spent,.pt-reward{animation:none!important}.pt-orbit{transition:none!important}}`}</style>
+    <style>{`@keyframes ptRoundBeat{0%{opacity:0;transform:scale(.65)}32%{opacity:1;transform:scale(1.12)}65%,100%{opacity:1;transform:scale(1)}}.pt-round-beat{animation:ptRoundBeat .48s cubic-bezier(.2,.8,.2,1) both}@media(prefers-reduced-motion:reduce){.pt-round-beat{animation:none!important}}`}</style>
     <style>{`@keyframes ptLapPopup{0%{opacity:0;transform:scale(.65)}18%{opacity:1;transform:scale(1.08)}30%,75%{opacity:1;transform:scale(1)}100%{opacity:0;transform:scale(.95)}}.pt-lap-popup{animation:ptLapPopup 1.1s ease-out both}@media(prefers-reduced-motion:reduce){.pt-lap-popup{animation:none}}`}</style>
     {lapPopup&&lapPopup.round===lapRound&&s.phase==='decision'&&!room.trophy_phase&&<div className="pointer-events-none fixed inset-0 z-[60] flex items-center justify-center" role="status"><div key={`${lapPopup.round}:${lapPopup.lap}`} className="pt-lap-popup rounded-2xl border-2 border-orange-300 bg-gradient-to-r from-orange-500 to-fuchsia-600 px-6 py-3 text-3xl font-black uppercase tracking-wide text-white shadow-xl">Lap {lapPopup.lap}!</div></div>}
     <HostMenu roomId={room.id} game="pass_that" isHost={host}/><p className="mb-1 shrink-0 text-sm font-black">{s.phase==='setup'?'Question setup':`Question ${round} / ${s.total}`}</p>
@@ -171,12 +206,11 @@ export default function PassThatPage(){
         <Countdown deadline={timedDeadline} phase={s.phase} per={s.per} now={now}/>
         <div ref={bodyRef} key={`body:${roundKey}`} className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden overscroll-contain"><div className={`flex min-h-full flex-col gap-2 ${s.phase==='decision'?'h-full justify-start':'justify-start'}`}>
           {s.phase==='setup'?<><div className="rounded-2xl bg-fuchsia-100 p-3 dark:bg-fuchsia-950"><PenLine className="mx-auto mb-1 text-fuchsia-600 dark:text-fuchsia-300"/><h2 className="text-xl font-black">{doneSetup?'Questions locked in!':`Write question ${Math.min(count+1,s.per)} / ${s.per}`}</h2><p className="text-sm font-semibold">Anyone could get your question, including you.</p></div>{doneSetup?<Waiting message="Waiting for questions..."/>:input}<VoteProgress answered={s.submitted.length} total={s.roster.length}/></>:<>
-            <div key={`question:${roundKey}`} className={`pt-question pt-pop relative shrink-0 rounded-2xl border-2 p-3 ${hot?'pt-hot border-orange-400 bg-orange-100 dark:bg-orange-950':s.heat?'border-amber-300 bg-amber-50 dark:bg-amber-950':'border-violet-200 bg-violet-50 dark:border-violet-700 dark:bg-violet-950'}`}>
+            {s.phase!=='results'&&<div key={`question:${roundKey}`} className={`pt-question pt-pop relative shrink-0 rounded-2xl border-2 p-3 ${hot?'pt-hot border-orange-400 bg-orange-100 dark:bg-orange-950':s.heat?'border-amber-300 bg-amber-50 dark:bg-amber-950':'border-violet-200 bg-violet-50 dark:border-violet-700 dark:bg-violet-950'}`}>
               {hot&&<div className="mb-1 flex items-center justify-center gap-2 text-sm font-black text-orange-700 dark:text-orange-300"><Flame className="pt-fire" fill="currentColor"/>ON FIRE!<Flame className="pt-fire" fill="currentColor"/></div>}
               <h2 className="break-words [overflow-wrap:anywhere] text-xl font-black leading-tight sm:text-2xl">{room.current_question}</h2>
-              {hot&&s.phase!=='results'&&<p className="mt-1 text-xs font-bold text-orange-700 dark:text-orange-300">Answer to earn a pass (up to 3).</p>}
-              {s.phase==='results'&&s.trail.length>0&&<div className="mt-2 flex flex-wrap items-center justify-center gap-1 text-xs font-bold">{s.trail.map((p,i)=><span key={`${p}:${i}`} className="inline-flex items-center gap-1 rounded-full bg-orange-200 px-2 py-1 text-orange-950 dark:bg-orange-900 dark:text-orange-100">{who(p)}<Forward size={12}/></span>)}</div>}
-            </div>
+              {hot&&<p className="mt-1 text-xs font-bold text-orange-700 dark:text-orange-300">Answer to earn a pass (up to 3).</p>}
+            </div>}
             {s.phase==='decision'&&<Circle key={`circle:${roundKey}`} s={s} who={who} avatars={avatars} me={id}/>}
             {s.phase==='decision'&&<div className="flex shrink-0 flex-col items-center gap-1"><p className="text-lg font-black">{mine?(s.heat>=s.roster.length?'Back to you!':'Your turn!'):`${who(s.active||'')} is deciding...`}</p>{mine&&passes===0&&<span className="pt-pop -rotate-2 rounded-lg border-2 border-rose-500 px-3 py-1 text-sm font-black text-rose-600 dark:text-rose-300">NO PASSES LEFT</span>}</div>}
             {s.phase==='decision'&&expired&&<p role="status" className="shrink-0 text-sm font-black text-rose-600 dark:text-rose-300">Time&apos;s up! Opening the answer phase…</p>}
@@ -189,23 +223,21 @@ export default function PassThatPage(){
               </div>
               {mine&&!submitted?<p className="font-bold text-fuchsia-700 dark:text-fuchsia-300">Answer out loud, then tap Done.</p>:<p className="font-black" role="status" aria-label={mine?'Saving your answer confirmation...':'Waiting for their answer...'}>{(mine?'Saving...':'Waiting for their answer...').split('').map((c,i)=><span aria-hidden="true" key={i} className="pt-wave inline-block" style={{animationDelay:`${i*45}ms`}}>{c===' '?'\u00a0':c}</span>)}</p>}
             </div>}
-            {s.phase==='results'&&<>
-              <ResultCelebration roundKey={roundKey} uncovered={s.revealed.length>0}/>
-              {s.earned&&<div className="pt-pop relative isolate rounded-xl bg-amber-200 p-2 font-black text-amber-950"><CelebrationBurst kind="stars" triggerKey={roundKey}/><span className="relative z-10 inline-flex items-center gap-2"><Ticket/> {who(s.active||'')} earned an extra pass!</span></div>}
-              <div className="pt-pop flex flex-1 flex-col items-center justify-center gap-2 rounded-2xl bg-violet-50 p-4 dark:bg-violet-950">
-                <div className="h-20 w-20"><Ghost hot={false}/></div>
-                <PlayerAvatar name={who(s.active||'')} src={avatars[s.active||'']} size="sm"/>
-                <p className="text-xl font-black">{who(s.active||'')}</p>
-                <p className="inline-flex items-center gap-1 font-black text-emerald-700 dark:text-emerald-300"><Check size={20}/> Answered out loud!</p>
+            {s.phase==='results'&&<div className="flex flex-1 flex-col items-center justify-center gap-3 px-2 py-4">
+              {s.earned&&<div className="pt-pop relative isolate shrink-0 rounded-xl bg-amber-200 px-3 py-2 text-sm font-black text-amber-950"><CelebrationBurst kind="stars" triggerKey={roundKey}/><span className="relative z-10 inline-flex items-center gap-2"><Ticket size={19}/> {who(s.active||'')} earned an extra pass!</span></div>}
+              <div className="pt-float h-24 w-24 shrink-0"><Ghost/></div>
+              <p className="text-sm font-black uppercase tracking-wider text-fuchsia-700 dark:text-fuchsia-300">{round>=s.total?'Trophies':'Next question'}</p>
+              <div className="flex h-28 w-full shrink-0 items-center justify-center" role="status" aria-live="polite" aria-atomic="true">
+                <span key={`${roundKey}:${transitionStep}`} className={`pt-round-beat select-none text-7xl font-black leading-none sm:text-8xl ${transitionStep===3?'text-emerald-600 dark:text-emerald-300':'text-fuchsia-600 dark:text-fuchsia-300'}`}>{ROUND_LABELS[transitionStep]}</span>
               </div>
-            </>}
+              {transition&&transition.key===transitionKey&&transition.retrying&&<p className="text-xs font-bold opacity-70">Waiting for the next round…</p>}
+            </div>}
           </>}
         </div></div>
         <footer className="shrink-0 space-y-2">
           {canWrite&&<button type="button" className={primary} disabled={busy||expired||!draft.trim()} onClick={()=>void act('question',draft,count)}>{busy?'Saving…':'Submit Question'}<Check/></button>}
           {canConfirm&&<button type="button" className={primary} disabled={busy} onClick={()=>void act('answer')}>{busy?'Saving…':'Done'}<Check/></button>}
           {s.phase==='decision'&&mine&&<div className="grid grid-cols-2 gap-2"><button type="button" className="flex flex-col items-center rounded-2xl bg-emerald-600 p-3 font-black text-white disabled:opacity-50" disabled={busy||expired} onClick={()=>void act('accept')}><MessageCircle/><span>ANSWER</span><span className="text-xs">{hot&&passes<3?'+1 pass':'Save your passes'}</span></button><button type="button" className="flex flex-col items-center rounded-2xl bg-orange-500 p-3 font-black text-white disabled:opacity-50" disabled={busy||expired||passes===0} onClick={()=>void act('pass')}><Forward/><span>PASS THAT!</span><span className="text-xs">{passes} left</span></button></div>}
-          {s.phase==='results'&&(host?<button type="button" className={primary} disabled={busy} onClick={()=>void act('next')}>{round>=s.total?'Finish Game':'Next Question'}<ArrowRight/></button>:<p className="font-bold">Waiting for host...</p>)}
         </footer>
       </>}
       {error&&<p role="alert" className="shrink-0 text-xs font-bold text-rose-600 dark:text-rose-300">{error}</p>}<p className="shrink-0 text-[10px] opacity-60">Playing as {name}</p>
